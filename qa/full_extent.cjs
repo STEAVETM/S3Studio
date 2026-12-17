@@ -1,0 +1,97 @@
+// effects_check.py STAGE SCRATCH --full-extent. Temporary generated assets only.
+const {chromium}=require(process.env.S3_PLAYWRIGHT||'playwright')
+const assert=require('node:assert/strict')
+const near=(a,b,t=.002)=>assert(Math.abs(a-b)<t,a+' != '+b)
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:'msedge',args:['--mute-audio','--disable-background-networking','--no-first-run']})
+ try{
+  const p=await browser.newPage({viewport:{width:1366,height:768}}),errors=[]
+  p.on('pageerror',e=>errors.push(e.message))
+  p.setDefaultTimeout(7500)
+  const ready=()=>p.waitForFunction(()=>fine.ready()&&!fine.saving()&&fine.view(true).settled)
+  const click=k=>p.click('#fineRoot [data-action="'+k+'"]')
+  const seek=async time=>{await p.evaluate(time=>fine.control({time,transport:'pause'}),time);await ready()}
+  const read=()=>p.evaluate(()=>api('fine',{action:'get'}))
+  const edit=async ops=>{
+   await p.evaluate(async ops=>{
+    const {revision}=await api('fine',{action:'get'})
+    await api('fine',{action:'edit',revision,title:'全轨长度测试',ops})
+    fine.close();await fine.open()
+   },ops)
+   await ready()
+  }
+  const view=()=>p.evaluate(()=>{
+   const nav=$('feNavigator'),win=nav.firstElementChild
+   const visible=layer=>[...$(layer).querySelectorAll('.fePicture')].some(e=>getComputedStyle(e).visibility==='visible')
+   return {...fine.view(true),left:parseFloat(win.style.left),width:parseFloat(win.style.width),
+    tail:parseFloat($('feTail').style.left)/$('feView').clientWidth,head:parseFloat(nav.lastElementChild.style.left),
+    label:$('feSpan').textContent,end:$('feEnd').textContent,main:visible('feMainLayer'),overlay:visible('feOverlayLayer'),
+    black:getComputedStyle($('feOutput')).backgroundColor==='rgb(0, 0, 0)'&&$('feProgramHint').hidden&&$('feWarmPoster').hidden}
+  })
+  await p.goto(process.env.QA_URL)
+  await p.waitForFunction(()=>document.documentElement.dataset.desktopReady==='1'&&db.jobs.length===3)
+  await p.click('#fineMode');await ready()
+  const {clips,assets}=await read()
+  const song=clips.find(c=>c.track==='A2'),image=clips.find(c=>assets.find(a=>a.id===c.asset)?.kind==='image')
+  const del=c=>({op:'remove',id:c.id})
+  await edit([...clips.filter(c=>c.track==='V2'&&c!==image).map(del),
+   {op:'move',id:image.id,at:9.5},{op:'move',id:song.id,at:6}])
+  await click('fit');await seek(8.9)
+  const fit=await view()
+  near(fit.duration,12);near(fit.width,100);near(fit.tail,1)
+  assert(fit.main)
+  await seek(9)
+  const gap=await view()
+  assert(gap.black&&!gap.main&&!gap.overlay&&gap.job===null,JSON.stringify(gap))
+  await seek(10)
+  const picture=await view()
+  assert(picture.black&&!picture.main&&picture.overlay&&picture.job===null,JSON.stringify(picture))
+  await seek(11)
+  const audio=await view()
+  assert(audio.black&&!audio.main&&!audio.overlay,JSON.stringify(audio))
+  await click('zoomOut');await click('zoomOut')
+  const extra=await view()
+  near(extra.tail,.8);near(extra.width,100);near(extra.left,0);near(extra.head,100*11/12)
+  assert.equal(extra.label,fit.label);assert.equal(extra.end,fit.end)
+  await p.screenshot({path:'full-extent.png'})
+  const rect=await p.locator('#feView').boundingBox()
+  await p.mouse.click(rect.x+rect.width*.95,rect.y+10)
+  await ready();near((await view()).time,12)
+  const drag=async(sel,to)=>{
+   const r=await p.locator(sel).boundingBox()
+   await p.mouse.move(r.x+r.width*.5,r.y+r.height*.5);await p.mouse.down()
+   await p.mouse.move(to,r.y+r.height*.5,{steps:7});await p.mouse.up()
+   await p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))))
+  }
+  const nav=await p.locator('#feNavigator').boundingBox()
+  await drag('#feNavigator i:last-child',nav.x+nav.width*.7)
+  near((await view()).width,70,1)
+  await drag('#feNavigator i:last-child',nav.x+nav.width+15)
+  near((await view()).tail,1);near((await view()).width,100)
+  await click('zoomOut')
+  await drag('[data-lane=V2] [data-clip]',rect.x+rect.width*.94)
+  await p.waitForFunction(()=>fine.view().duration>14)
+  await ready()
+  const moved=await read(),later=moved.clips.find(c=>c.id===image.id)
+  assert(later.at>12);near(moved.seconds,later.at+later.duration)
+  near((await view()).tail,.8)
+  console.log('PASS 125% ruler, 100% navigator, exact seek cap and media drop in spare space')
+  await edit(moved.clips.filter(c=>c.track==='V1').map(del))
+  await seek(later.at+.1)
+  assert((await view()).overlay)
+  await edit([del(song)])
+  await seek(later.at+.1)
+  const alone=await view()
+  assert(alone.overlay&&alone.black&&!alone.main)
+  await edit([del(image),{op:'add',asset:song.asset,track:'A3',at:1,z:2}])
+  await seek(0)
+  const empty=await view()
+  near(empty.duration,3);assert(empty.black&&!empty.main&&!empty.overlay)
+  await seek(2.45);await click('play')
+  await p.waitForFunction(()=>fine.view().playing&&[...document.querySelectorAll('#fineRoot audio')].some(a=>!a.paused))
+  await p.waitForFunction(()=>!fine.view().playing&&fine.view(true).settled)
+  near((await view()).time,3)
+  assert.deepEqual(errors,[])
+  console.log('PASS V1 endpoint, empty gap, overlay over black, image-only, audio-only playback through true end')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

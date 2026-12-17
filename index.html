@@ -1,0 +1,984 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S3 Studio 2 · 剪辑工作台</title>
+<style>
+:root{color-scheme:dark;--fg:#f1f4fa;--bg:#0c0f13;--layer:#161b22;--tint:#aeb8c8;--lime:#beff54;--ln:#2b323d;--violet:#b2a7ff;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--fg);background:var(--bg);font:14px/1.5 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1650px;width:96%;margin:auto;padding:0 5px 20px}button,select,input{font:inherit;font-size:13px;color:inherit;background:#242b34;border:1px solid #323b47;border-radius:7px;min-height:33px;padding:6px 11px;max-width:100%;outline-offset:2px}
+button,select,input[type="checkbox"]{cursor:pointer}button{white-space:nowrap;font-weight:550;transition:background .15s}button:hover:enabled,select:hover{border-color:#91a6bf;filter:brightness(1.16)}button:disabled{opacity:.46;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--violet)}
+h1,h2,h3,p{margin:0}h1{font-size:20px;letter-spacing:.6px}h2{font-size:16px}h3{font-size:14px}small,.soft,footer{color:var(--tint);font-size:12px}.green{color:var(--lime)}.violet{color:var(--violet)}.warning{color:#ffd08a}.mono,time,.stat{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.row,header,footer,nav,.choice,.filters,.rail,.label,.actions{display:flex;align-items:center;gap:9px}.spread,header,footer,.label{justify-content:space-between}.wrap{flex-wrap:wrap}.flex{flex:1;min-width:0}.plain{background:transparent;border-color:transparent;padding:5px 7px;color:#c7d0df}.strong{color:#13210c;background:var(--lime);border-color:var(--lime);font-weight:700;padding:7px 17px}.on,.active{color:var(--lime);background:#293523;border-color:#475f38}.tight{font:13px var(--mono)}
+header{padding:14px 0;border-bottom:1px solid var(--ln)}.logo{display:inline-block;position:relative;font:italic 900 21px/1.14 "Arial Black",Arial;color:#0d1410;background:var(--lime);transform:skew(-10deg);padding:4px 8px 4px 7px;border-radius:5px;margin:0 4px 0 2px}.bubble{width:7px;height:7px;background:currentColor;display:inline-block;border-radius:8px;margin:0 6px 1px 1px}.vline{height:19px;width:1px;background:#38414c;margin:0 6px}
+#source{min-width:190px;max-width:400px;width:29vw;text-overflow:ellipsis}#summary{font-size:13px;color:#b6c1cf}.strip{padding:13px 0}.board{display:grid;grid-template-columns:minmax(0,1fr) clamp(378px,31vw,498px);gap:16px;align-items:stretch}.panel{border:1px solid var(--ln);background:var(--layer);border-radius:12px;overflow:hidden;min-width:0}
+.screen{background:#040507;position:relative;display:grid;place-items:center;aspect-ratio:16/9;cursor:pointer}.screen video{width:100%;height:100%;position:absolute;inset:0}.screen button{z-index:1;background:#080e17c9;text-align:center;border:1px solid #ffffff60;border-radius:100%;width:56px;height:56px;color:#fff;padding:2px 0 0 5px;font-size:23px}.screen #placeholder{text-align:center;max-width:85%;font-size:15px;z-index:2;color:#cbd4df}.screen #placeholder strong{display:block;font-size:23px;margin-bottom:8px;color:var(--lime)}
+.pad{padding:12px 16px}.rail{margin-bottom:10px}.rail button{padding:0 8px}.rail time{font-size:14px}.track{position:relative;height:22px;flex:1;--t:0%;min-width:40px}.track:before{content:"";position:absolute;left:0;right:0;top:9px;height:4px;border-radius:5px;background:linear-gradient(90deg,#c8d2df var(--t),#3c4551 var(--t))}.track input{position:absolute;inset:0;margin:0;width:100%;opacity:0;min-height:10px;height:100%}.track b{position:absolute;top:5px;left:var(--t);transform:translateX(-50%);border-radius:50%;background:#fff;width:12px;height:12px}.track i{position:absolute;top:4px;height:14px;width:3px;background:var(--lime)}.track i.hit{background:var(--violet);height:10px;top:6px}
+#events{gap:6px}#events button{font-size:12px;min-height:29px;padding:5px 8px}.line{height:1px;background:var(--ln);margin:12px -16px}.actions{gap:7px}.actions button{font-size:13px;padding:5px 10px}.chosen{color:var(--lime);background:#2b3c24;border-color:#7b9c4c}
+#rangeNote{margin:6px 0}.kv{min-width:0;font:12px var(--mono);color:var(--tint)}.timeline{height:11px;margin:11px 2px 8px;background:repeating-linear-gradient(90deg,#444c59 0px 1px,transparent 1px 5%),#28303b;border-radius:4px;position:relative}.timeline button{position:absolute;min-height:19px;height:19px;top:-4px;min-width:7px;background:#9188e9;border:1px solid #272d3a;padding:0;border-radius:3px}.timeline button.current{background:var(--lime);z-index:1}
+aside{display:flex;flex-direction:column}.sidebar{padding:14px 14px 11px;border-bottom:1px solid var(--ln)}.sidebar select{max-width:131px}nav{gap:4px;flex-wrap:wrap;padding:11px 0 9px}nav button{min-height:29px;font-size:12px;font-weight:500;padding:5px 7px;border-color:transparent;border-radius:6px}.filters{gap:6px}.filters select{padding:5px;font-size:12px;min-width:0;flex:1}.filters input{max-width:132px;min-width:0;padding:6px 8px;flex:1}.cards{overflow:auto;scrollbar-width:thin;scrollbar-color:#445064 transparent;padding:9px;flex:1 1 0}.card{padding:9px;border:1px solid transparent;background:transparent;display:flex;width:100%;gap:12px;align-items:center;text-align:left;margin-bottom:4px;border-radius:9px}.card:hover:enabled{background:#222a34;border-color:#394453}.card.current{border-color:#94c352;background:#222e23}.photo{width:32%;max-width:136px;flex:none;position:relative;aspect-ratio:16/9;background:#292e39;border-radius:5px;overflow:hidden;display:grid;place-items:center}.photo img{position:absolute;width:100%;height:100%;object-fit:cover}.photo time{position:absolute;right:3px;bottom:3px;font-size:11px;padding:1px 4px;background:#10141ddd;border-radius:3px}
+.caption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card strong{font-size:15px}.card .caption{font-size:12px;color:var(--tint);margin:2px 0 1px}.card time{font-size:12px}.card .sub{font-size:11px;color:#a7b4c6}.card .badge{margin-left:auto;font-size:12px}.choice{margin:10px 0 0}.choice input{min-width:60px}.choice select{min-width:83px;max-width:138px}.choice button{font-size:12px}.empty{color:var(--tint);text-align:center;padding:42px 12px}
+footer{padding:13px 0;gap:12px;flex-wrap:wrap}kbd{border-radius:5px;padding:2px 5px;color:#e9eef6;background:#252b35;font:12px var(--mono);margin:0 2px}dialog{background:var(--layer);border-radius:12px;border:1px solid #404956;color:var(--fg);width:min(94vw,610px);max-height:85vh;padding:21px}dialog::backdrop{background:#060914bd}dialog p{margin:8px 0;overflow-wrap:anywhere}dialog h3{margin:17px 0 6px}dialog label{display:flex;align-items:center;gap:6px}input[type="checkbox"]{min-height:17px;accent-color:var(--lime)}.task{border-top:1px solid var(--ln);padding:12px 0}.task progress{width:100%;height:7px;accent-color:var(--lime)}
+#toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#edf2ff;color:#10151c;border-radius:8px;padding:11px 18px;font-weight:600;z-index:20;box-shadow:0 6px 34px #0006;max-width:85vw;word-break:break-word}
+[hidden]{display:none!important}
+@media(min-width:1100px) and (max-height:930px){main{max-width:calc(147vh + 12px)}.strip{padding:8px 0}header{padding:10px 0}.pad{padding:9px 14px}.line{margin:8px -14px}.choice{margin:8px 0 0}.rail{margin-bottom:7px}.actions{gap:5px}.actions button{padding:5px 8px}.hideShort{display:none}}
+@media(max-width:1170px){.hide{display:none}.board{grid-template-columns:minmax(0,1fr) 355px;gap:10px}.actions{gap:4px}.actions button{padding:5px 7px}.row{gap:6px}main{width:98%}.strip{flex-wrap:wrap}.pad{padding:10px}}
+@media(max-width:960px){.board{display:flex;flex-direction:column}.cards{flex:auto;max-height:430px}header,.actions,.choice{flex-wrap:wrap}.strip{flex-wrap:wrap}#source{width:60vw}main{width:97%}.rail{gap:5px}.rail button{padding:0 4px}.rail time{font-size:12px}#summary{font-size:12px}.actions .soft{display:none}}
+button,button *,select,summary,.screen,.rail,.timeline,nav,header,.actions,label,.filters,.choice,.screen *{-webkit-user-select:none;user-select:none}
+button img,.screen video{-webkit-user-drag:none}
+input:not([type]),input[type=text],input[type=password],input[type=number],.rail time{-webkit-user-select:text;user-select:text}
+.rail time{flex:none;width:9ch;text-align:center}
+.rail.long time{width:12ch}
+.rail #play{width:33px;flex:none}
+#sound,#musicMute{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;white-space:nowrap}
+#sound svg,#musicMute svg{flex:none;pointer-events:none}
+#sound[data-muted=true],#musicMute[data-muted=true]{border-color:#af7134;background:#482f1d;color:#ffcb82}
+.rail #expand{width:75px;flex:none}
+.track{height:30px;touch-action:none;cursor:pointer}
+#railFill{position:absolute;top:13px;left:0;right:0;height:2px;pointer-events:none;background:var(--blue);transform:scaleX(0);transform-origin:left;will-change:transform}
+.track:before{top:13px}
+.track b{top:9px;z-index:2;pointer-events:none}
+.track i{top:8px;transform:translateX(-50%);pointer-events:none}
+.track i.hit{top:10px}
+.track input{padding:0;border:0;min-width:0;box-sizing:border-box;touch-action:none;cursor:pointer;z-index:3}
+.track:focus-within{outline:1px solid var(--violet);outline-offset:2px}
+.track.drag b,.track:hover b{box-shadow:0 0 0 5px #fff2}
+.track.drag b{background:var(--lime)}
+.cards.windowed{overflow-anchor:none}
+.cards.windowed .card{height:92px;margin:0 0 4px}
+.track output{position:absolute;top:-25px;transform:translateX(-50%);font:12px var(--mono);padding:3px 7px;background:#11171df2;color:#fff;border:1px solid #46535f;border-radius:5px;pointer-events:none;z-index:4;white-space:nowrap}
+html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
+@media(max-width:540px){.rail{flex-wrap:wrap;gap:4px}.rail time{font-size:11px}.rail #expand{width:auto}.track{min-width:75px}.rail.long .track{flex-basis:calc(100% - 220px)}}
+.starRow{position:relative;display:flow-root}
+.starRow .card{padding-right:57px}
+.removeStar{border:1px solid #624043;background:#36252c;color:#ffc0ae;padding:4px 7px;font-size:12px;min-height:29px}
+.starRow .removeStar{position:absolute;top:calc(50% - 2px);right:9px;transform:translateY(-50%)}
+.removeStar:hover:enabled{border-color:#ffac99;background:#492c30}
+#undoStar{background:#203214;color:var(--lime);margin-left:11px;min-height:28px;padding:4px 11px}
+#recordingDelete{width:min(94vw,460px)}
+#recordingName{font-weight:600;line-height:1.6}
+#recordingDelete .row{justify-content:flex-end;margin-top:20px}
+#recordingDelete .row button{min-height:32px;padding:4px 17px}
+#recordingConfirm{background:#a33538;border-color:#cf5456;color:white}
+#recordingConfirm:hover:enabled{background:#b94143}
+</style>
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/timeline.css">
+<link rel="stylesheet" href="/mix.css">
+<link rel="stylesheet" href="/fine.css">
+<link rel="stylesheet" href="/captions.css">
+<link rel="stylesheet" href="/studio16.css">
+<link rel="stylesheet" href="/desktop.css">
+<link rel="stylesheet" href="/shared.css">
+<link rel="stylesheet" href="/shared_export.css">
+<link rel="stylesheet" href="/controls.css">
+<main>
+<header id="desktopBar">
+<div class="row projectBar">
+<button class="brand plain" id="projectCenter" title="新开工程中心" aria-label="新开工程中心"><span class="logo">S3</span><span>Studio</span></button>
+<span class="vline"></span>
+<button class="plain" id="projectBadge" aria-label="当前工程与备份" aria-haspopup="dialog"><i class="savingDot"></i><span id="projectName">正在打开工程…</span><span id="missingBadge" hidden></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg></button>
+<button id="copyInstance" class="instanceChip" aria-label="复制窗口实例 ID"><span id="shortInstance">本窗口</span><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5" y="5" width="8.5" height="9" rx="1.5"/><path d="M10.5 3V2H2v9h1.5"/></svg></button>
+<button id="import">＋ 导入录像</button><button class="plain" id="adapt">接入 OBS</button>
+</div>
+<div class="row workspace" role="group" aria-label="工作区"><button class="active" aria-pressed="true" id="selectMode">选片</button><button aria-pressed="false" id="cutMode">粗剪</button><button aria-pressed="false" id="fineMode">精剪</button></div>
+<div class="row desktopActions"><button id="openShared" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6h16v10H2zM4 3h12M7 10h6"/></svg>素材库</button><button class="plain" id="manage">任务</button><button class="plain" id="agent" aria-haspopup="dialog">Agent</button><button id="revoke" title="关闭本窗口 Agent 权限，停止 Agent 发起的渲染" hidden>撤权</button><button class="plain" id="preferences">首选项</button><button id="export">导出序列</button><button class="strong" id="deliver">成片</button></div>
+</header>
+<div class="board">
+<section class="panel project">
+<div class="cap"><b>录像</b><span class="flex"></span><button class="plain" id="watch">检查监控</button></div>
+<select id="source" aria-label="选择原片"></select>
+<div id="files"></div>
+<div class="cap matchOnly"><b>对局索引</b><span id="matchN"></span><span class="flex"></span><button class="plain" id="openMatches" aria-haspopup="dialog" title="从已分析的完整对局中选入素材">选入整局</button></div>
+<div id="matches"></div>
+<section id="mixPanel">
+<div class="cap"><b>粗剪混音</b><span class="flex"></span><button id="musicImport">＋ 导入配乐</button></div>
+<input hidden type="file" id="musicFile" accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.opus">
+<div id="mixControls">
+<select id="musicTrack" aria-label="选择配乐"><option value="">无配乐</option></select>
+<div class="row"><button id="listen" title="从配乐起点单独试听">▶ 试听</button><button id="musicMute" disabled>静音配乐</button><span class="flex"></span><time id="songTime"></time></div>
+<div class="row spread"><label>起点 <input id="offset" type="number" min="0" step=".01" value="0" title="从音乐第几秒开始"> 秒</label><label>淡入出 <input id="fade" type="number" min="0" max="10" step=".05" value="0.35" title="配乐首尾各淡化的秒数"> 秒</label></div>
+<label class="level">配乐<input id="musicGain" type="range" min="0" max="100"><output for="musicGain" id="musicLevel"></output></label>
+<label class="level">原声<input id="gameGain" type="range" min="0" max="100"><output for="gameGain" id="gameLevel"></output></label>
+<div id="mixHint" role="status"></div>
+</div>
+</section>
+<div class="meter"><div id="summary"></div><div class="row"><button hidden id="liveReplay" title="打开最新完整分片，回放最近约 10 秒">回看刚才</button><button id="liveStar">☆ 录中标星</button><span class="soft" id="hot"></span></div></div>
+</section>
+<article class="panel">
+<div class="cap monitor"><b>源监视器</b><span id="filename" class="caption flex"></span><time id="duration"></time></div>
+<div class="screen" id="screen"><video id="v" preload="metadata" muted playsinline></video><button id="big" aria-label="播放">▶</button><div id="placeholder" hidden></div></div>
+<div class="pad"><div class="rail"><button id="play" aria-label="播放"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1.8v12.4L14 8z"/></svg></button><time id="now" title="时间码末两位为帧，每秒 60 帧">00:00:00</time><div class="track" id="track"><span id="railFill"></span><span id="ticks"></span><b></b><input type="range" min="0" max="1" value="0" step="any" id="seek" aria-label="片段预览位置"><output id="hoverTC" hidden></output></div><time class="soft" id="end" title="时间码末两位为帧，每秒 60 帧">00:00:00</time><button id="sound">恢复声音</button><button id="expand">全片</button></div>
+<div class="row wrap spread"><h2 id="title">等待录像</h2><div class="row wrap" id="events"></div></div>
+<div id="rangeNote" class="soft"></div>
+<div class="actions wrap"><button id="keep">☆ 入选</button><button id="skip">跳过</button><button id="inset">I 入点</button><button id="outset">O 出点</button><button id="reset">重置</button><button id="hit">校对命中</button><button id="addKill" title="在播放头添加本人击杀点 (K)" aria-keyshortcuts="K" disabled>＋ 击杀</button><button id="add">＋ 标星</button><span class="flex"></span><button id="prev">‹</button><button id="next">›</button></div>
+<div class="choice"><select id="weapon" aria-label="确认本局武器"><option value="">武器待确认</option></select>
+<select id="gameMode" aria-label="确认本局模式"><option value="">模式待确认</option></select>
+<input class="flex" id="note" placeholder="记录剪辑思路，回车保存" maxlength="160"><button id="noteBtn">保存</button></div>
+</div></article>
+<aside class="panel" id="result"><div class="sidebar"><div class="row spread"><h2 id="candidateHead">候选片段　<span class="green mono" id="num"></span></h2><select id="sort" aria-label="排序"><option value="score">推荐优先</option><option value="kills">连杀数优先</option><option value="newest">最新优先</option><option value="time">录像顺序</option><option value="gap">间隔最短</option></select></div><nav id="nav"></nav>
+<div class="filters"><select id="wf" aria-label="按武器筛选"><option>全部武器</option><option>待确认</option></select>
+<select id="mf" aria-label="按模式筛选"><option>全部模式</option><option>待确认</option></select>
+<select id="gf" aria-label="按连杀间隔筛选"><option>不限间隔</option><option>≤ 1 秒</option><option>≤ 2 秒</option><option>≤ 3 秒</option></select><select id="tf" aria-label="按片段状态筛选"><option value="">全部状态</option><option value="wipe">敌方团灭</option><option value="skip">已跳过</option><option value="unseen">未审阅</option></select></div></div><div class="cards" id="cards"></div></aside></div>
+<section class="panel deck" id="deck">
+<div class="cap">
+<b>时间线</b>
+<div class="menuWrap">
+<button id="trackMenu" aria-expanded="false" aria-controls="trackOptions">轨道 ▾</button>
+<div id="trackOptions" hidden>
+<label><input type="checkbox" value="film" checked>视频预览轴</label>
+<label><input type="checkbox" value="kills" checked>击杀标记轴</label>
+<label><input type="checkbox" value="stars" checked>标星轴</label>
+<label class="matchOnly"><input type="checkbox" value="battles" checked>对局分隔标记轴</label>
+</div></div>
+<button id="sourceFollow" type="button" aria-pressed="true">窗口跟随播放</button>
+<span id="timebase"></span><span class="flex"></span>
+<button id="fitSource">适配全片</button><button id="fitClip">适配片段</button>
+<time id="viewTimes"></time>
+<span class="flex"></span><span id="sumTime"></span><button id="savePicks" disabled title="保存已入选片段的范围和标记">存入素材库</button><button id="roughHistory">粗剪历史</button><button id="preview">▶ 连播入选</button>
+</div>
+<div class="trackArea">
+<div id="laneNames"><time id="tlClock" title="时间码末两位为帧，每秒 60 帧">00:00:00</time><label data-layer="film">视频预览</label><label data-layer="kills"><i></i>击杀</label><label data-layer="stars"><i></i>标星</label><label data-layer="battles">对局</label></div>
+<div id="trackBody">
+<div id="ruler" aria-label="原片时间尺" title="滚轮平移 · Ctrl 按鼠标缩放 · Shift 按播放头缩放 · 按住中键拖动"></div>
+<div data-layer="film" id="film"><canvas id="stripCanvas"></canvas></div>
+<div data-layer="kills" id="kills" title="右键空白处添加，右键击杀线可移动或删除"></div>
+<div data-layer="stars" id="stars"></div>
+<div data-layer="battles" id="battles"></div>
+<div id="playhead"><span data-frame-span aria-hidden="true"></span></div><output id="trackTip" hidden></output>
+</div>
+</div>
+<div id="navigator">
+<div class="zoomer"><button id="zoomOut" title="缩小时间轴">−</button><button id="zoomIn" title="放大时间轴">＋</button></div>
+<div id="overview" title="拖动窗口平移，拖两端缩放 · 滚轮平移 · Ctrl 按鼠标缩放 · Shift 按播放头缩放 · 按住中键拖动"><div id="overviewRail"></div><div id="viewport"><i id="leftGrip" role="slider" aria-label="可见起点" tabindex="0"></i><i id="rightGrip" role="slider" aria-label="可见终点" tabindex="0"></i></div><i id="overviewHead"></i></div>
+</div>
+<div class="cutRow"><label>入选序列</label><div id="sequence"></div></div>
+<div class="cutRow" id="musicRow">
+<div class="mixHead"><time id="mixClock" title="时间码末两位为帧，每秒 60 帧">00:00:00</time><span>成片 · 配乐</span></div>
+<div id="musicAxis" role="slider" tabindex="0" aria-label="成片时间，点击或拖动定位" aria-valuemin="0">
+<canvas id="musicWave"></canvas><span id="musicEmpty"></span><i id="musicHead" hidden><span data-frame-span aria-hidden="true"></span></i><output id="mixTip" hidden></output>
+</div></div>
+</section>
+<div id="fineRoot" hidden></div>
+<footer><span><kbd>空格</kbd> 播放　<kbd>←</kbd><kbd>→</kbd> 切换　<kbd>,</kbd><kbd>.</kbd> 逐帧　<kbd>S</kbd> 入选　<kbd>X</kbd> 跳过　<kbd>I</kbd><kbd>O</kbd> 设点</span><div class="row"><button id="quickBackup" class="plain" title="备份当前工程数据库  Ctrl+S">保存备份</button><button id="allOut" class="plain">导出本片标注</button><button id="folder" class="plain">导出目录</button><button class="plain" id="quit">关闭工程</button></div></footer></main>
+<div id="engineNotice" role="alert" hidden>工程连接中断，正在重试…</div>
+<dialog id="projectDialog">
+<div class="row spread"><h2>当前工程</h2><button class="plain closeDialog" onclick="this.closest('dialog').close()" aria-label="关闭工程信息">✕</button></div>
+<div class="projectHero"><div class="projectIcon"><svg width="25" height="25" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M2 5h8l2 2h10v13H2zM2 9h20M10 12l5 2.5-5 2.5z"/></svg></div><div class="flex"><h3 id="projectHeading"></h3><small id="saveStatus" role="status"></small></div><button class="strong" id="makeBackup" title="Ctrl+S">保存备份</button></div>
+<dl class="projectMeta"><dt>工程文件</dt><dd id="projectFile"></dd><dt>资料库</dt><dd id="projectHome"></dd><dt>实例 ID</dt><dd class="row"><code id="projectInstance"></code><button class="plain copyID">复制</button></dd></dl>
+<div class="row projectLinks"><button id="showProject">打开工程目录</button><button id="copyProjectPath">复制路径</button><span class="flex"></span><button id="scanMedia">检查素材</button></div>
+<div id="localDrafts" hidden></div>
+<div class="mediaReport"><strong id="missingStatus" role="status">正在检查素材…</strong><div id="missingList"></div></div>
+<p class="soft">标注与剪辑提交后自动保存。AutoSave 备份工程数据库，归档录像和其他媒体需另行备份。</p>
+<div class="backupResult" id="backupResult" hidden></div><div class="warning" role="alert" id="projectError"></div>
+<div class="row projectBottom"><button id="projectCenterNew">新开工程中心 ↗</button><span class="flex"></span><button id="closeProject" class="plain">关闭当前工程</button></div>
+</dialog>
+<dialog id="obsSetup"><div class="row spread"><h2>接入 OBS</h2><button onclick="this.closest('dialog').close()">完成</button></div>
+<p class="obsInstall"><b>请先在电脑上自行安装 OBS Studio。</b> 打开 OBS 设置录制目录和采集来源，保存后接入。仅剪辑已有录像无需安装 OBS。</p>
+<div class="row spread obsSite"><span>https://obsproject.com/download</span><button id="copyOBSSite" class="plain">复制官网下载地址</button></div>
+<section class="obsFormat" aria-label="录制格式与回看">
+<div class="row spread"><strong id="obsDetected" aria-live="polite">正在读取录制格式…</strong><button id="obsRecheck">重新检测</button></div>
+<p id="obsAdvice" role="status"></p>
+<p><b>边录边看</b>　混合 MP4 或碎片化 MP4，使用 H.264 + AAC。建议关键帧间隔 2 秒。只能回看已写完的分片，追到末尾会等待下一片。</p>
+<p><b>停录后剪辑</b>　混合 MP4 正常停录后可作为普通 MP4 使用。MKV 和普通 MP4 建议停录后导入，MKV 预览不兼容时可用 OBS 重新封装为 MP4。</p>
+<div class="soft">在 OBS 的「设置 → 输出 → 录像 → 录制格式」中调整，保存后重新检测。</div>
+</section>
+<div class="row wrap"><button class="strong" id="existing">接入本机 OBS</button><button id="settings">录制设置</button><button id="restoreOBS">还原监控设置</button></div>
+<p id="obsReport" role="status"></p>
+<p class="soft">接入后自动监控当前配置的录像目录，不修改 OBS 设置。采集卡请在 OBS 的「来源」中添加「视频采集设备」。</p>
+<p class="soft" data-recording-archive>停录后，文件写完再入库。可在「任务」中查看进度。</p>
+</dialog>
+<dialog id="agents">
+<div class="row spread"><h2>Agent 协作</h2><button onclick="this.closest('dialog').close()">完成</button></div>
+<div class="row agentIdentity"><div class="flex"><strong id="agentProject" class="caption"></strong><div class="row"><small>实例 ID</small><code id="agentInstance"></code></div></div><button class="copyID">复制实例 ID</button><button id="copyTarget">复制绑定指令</button></div>
+<div class="agentColumns">
+<section>
+<div class="row spread"><h3>本次窗口授权</h3><span id="accessState"></span></div>
+<label><input type="checkbox" id="allow"> 允许查看工程和提交粗剪提案</label>
+<label><input type="checkbox" id="frames"> 允许读取候选画面和已登记素材帧</label>
+<label><input type="checkbox" id="sharedAccess"> 允许检索素材库</label>
+<label id="fullLabel"><input type="checkbox" id="full"> 允许控制窗口与全权剪辑</label>
+<p class="soft">素材库授权仅限本次窗口。配合全权剪辑可选入工程、存入整局或入选片段、导出素材。原录像按首选项入库。</p>
+<p class="soft">全权模式可以切换工作区、控制播放、直接剪辑、回滚和导出。撤销全权会停止 Agent 发起的渲染。重新开窗需再次授权。</p>
+<p class="soft">文件名、备注和已授权的画面可能发送给模型。画面中可能包含玩家名字。</p>
+<div class="row"><button id="inbox">打开待导入目录</button><small>全权模式可从此处添加媒体。请保留原文件。</small></div>
+<p class="warning" id="accessError" role="alert"></p><p id="lastCommand" class="soft" role="status"></p>
+</section>
+<section>
+<div class="row spread"><h3>两套 MCP 服务</h3><select aria-label="配置格式" id="format"><option value="toml">Codex · TOML</option><option value="json">通用 · JSON</option></select><button id="copy">复制配置</button></div>
+<textarea id="snippet" aria-label="MCP 客户端配置" readonly rows="7" spellcheck="false"></textarea>
+<p class="soft"><b>桌面协作</b>　把配置合并到客户端并重新加载。复制上方指令，让 Agent 按实例 ID 绑定当前窗口。同名工程也需分别绑定。</p>
+<p class="soft"><b>后台剪辑</b>　可独立创建、打开和导出工程。默认工作区为用户文档下的 S3 Studio Projects。访问其他素材目录需在客户端显式添加 <code>--media-root</code>，后台传帧另需 <code>--allow-frames</code>。请先关闭同一工程的桌面窗口。</p>
+</section></div>
+<div class="row spread proposalTitle"><h3>待审粗剪</h3><small>采纳后替换当前入选顺序</small></div><div id="proposals"></div>
+</dialog>
+<dialog id="prefs"><div class="row spread"><h2>录制与标注</h2><button onclick="this.closest('dialog').close()">完成</button></div>
+<h3>自动跟随新录像</h3><p id="dirLabel" class="mono soft"></p><div class="row"><button id="dir">更换目录</button><button id="watchBtn"></button><button id="dock">复制 OBS 侧栏地址</button></div>
+<p class="soft">在 OBS 的自定义浏览器停靠窗口粘贴地址，仅供本机监看与标星。链接只在本次工程窗口有效，请勿分享。</p>
+<p class="soft">先开选片台，再开始 OBS 录制。碎片化 MP4 可边写边分析，普通 MP4 会在封装后补扫。回放需先保存为文件。<span data-recording-archive>停录后，文件写完再入库。</span></p>
+<h3>当前工程分组</h3><div class="row wrap"><label><input id="followGap" type="checkbox"> 跟随首选项</label><label for="gap">连杀最大间隔</label><input id="gap" type="number" step=".5" min=".5" max="12" style="width:80px">秒<button id="gapBtn">应用</button></div>
+<p class="soft">改动后按第一条事件恢复选择。拆分或合并后请检查入出点。关闭工程时停止本窗口的监控。</p>
+<h3>可选 · OBS WebSocket</h3><p class="soft">只连接本机。用于接收保存、分卷和录制时钟，密码只保存在本次运行的内存。文件跟随无需连接。</p>
+<p id="wsstatus" class="green"></p><div class="row"><input id="port" type="number" value="4455" style="width:95px"><input class="flex" placeholder="OBS WebSocket 密码" autocomplete="off" type="password" id="pwd"></div>
+<p><label><input id="chap" type="checkbox">同时请求写入当前章节（仅已确认的 Hybrid MP4 / MOV）</label></p>
+<p class="soft">章节落在请求时刻，不能回填命中。分卷后停用章节。普通碎片化 MP4 请保持关闭。</p><div class="row"><button id="connect">连接</button><button id="disconnect">断开</button></div></dialog>
+<div id="recordingMenu" role="menu" aria-label="录像操作" hidden>
+<button role="menuitem" id="recordingFilter">筛选此录像</button>
+<button role="menuitem" id="recordingSupplement">补扫击倒</button>
+<hr>
+<button role="menuitem" id="recordingMenuDelete">删除录像…</button>
+</div>
+<dialog id="recordingDelete" aria-labelledby="recordingDeleteTitle" aria-describedby="recordingName recordingImpact recordingArchive recordingOriginal">
+<h2 id="recordingDeleteTitle">删除录像？</h2>
+<p id="recordingName"></p>
+<p id="recordingImpact" class="soft" role="status"></p>
+<p id="recordingArchive" class="warning"></p>
+<p id="recordingOriginal">导入时的原始文件会保留。</p>
+<div class="row"><button id="recordingCancel" autofocus>取消</button><button id="recordingConfirm" disabled>确认删除</button></div>
+</dialog>
+<dialog id="tasks" aria-labelledby="taskTitle">
+ <div class="row"><h2 id="taskTitle">分析与入库</h2><span class="flex" id="taskCounts" role="status"></span><button onclick="this.closest('dialog').close()">关闭</button></div>
+ <div class="row archiveSettings">
+  <div class="flex"><b id="archivePolicy">分析录像自动入库</b><small id="archivePath" class="caption">完整录像都可在素材库中查找</small></div>
+  <button id="archivePreferences" class="plain">首选项</button>
+ </div>
+ <div id="jobs"></div>
+</dialog>
+<dialog id="hits"><div class="row spread"><h2>校对画面命中</h2><button onclick="this.closest('dialog').close()">关闭</button></div><p class="soft">在原片上暂停到命中画面，再把当前帧写到对应提示。绿色为提示，紫色为手动命中。这里也可以拆开连杀。</p><div id="hitrows"></div></dialog>
+<dialog id="versions">
+<div class="row spread"><h2>粗剪历史</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
+<p class="soft">恢复入选、顺序、入出点、命中、选择理由和混音。当前粗剪会保留在历史中。已手调的精剪保持不变。</p>
+<div id="versionRows"></div><p class="warning" id="versionError" role="alert"></p>
+</dialog>
+<dialog id="delivery">
+<div class="row spread"><h2 id="deliveryTitle">导出成片</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
+<p class="soft" id="deliveryNote"></p>
+<p id="deliveryEffects" hidden role="status"></p>
+<div class="row wrap">
+<label>规格<select id="profile"><option value="sample">审阅版 · 720p30</option><option value="master">发布版 · 1080p60</option></select></label>
+<label>导出时遮挡昵称<select id="mask"><option value="smart">智能</option><option value="strict">严格</option><option value="off">关闭</option></select></label>
+</div>
+<p class="soft">每次导出单独保存 MP4 与工程快照。发布前请检查玩家名字遮挡和音乐授权。</p>
+<div id="renderTask" hidden>
+<div class="row spread"><b id="renderLabel"></b><time id="renderPercent"></time></div>
+<progress id="renderBar" max="1" aria-label="成片导出进度"></progress>
+<div id="renderEta" class="taskEta" hidden></div>
+<p id="renderMessage" role="status"></p><p id="renderFolder" class="soft"></p>
+</div>
+<p class="warning" id="renderError" role="alert"></p>
+<div class="row"><button id="openRenderFolder">打开导出目录</button><span class="flex"></span><button id="stopRender" hidden>取消渲染</button><button class="strong" id="startRender">开始导出</button></div>
+</dialog>
+<dialog id="pickDialog" aria-labelledby="pickTitle">
+ <div class="row spread"><h2 id="pickTitle">存入素材库</h2><button class="plain" id="pickCancel">关闭</button></div>
+ <p class="soft">保存入出点、击杀与标星、武器、模式和备注。再次保存会更新同一入选片段。<span id="pickArchive">同源片段共用一份完整录像。</span></p>
+ <div class="row"><label><input type="checkbox" id="pickAll"> 全选</label><button class="plain" id="pickOne">只选当前片段</button><span class="flex"></span><span class="soft" id="pickCount"></span></div>
+ <div id="pickList"></div>
+ <div class="row"><span class="flex" id="pickMessage" role="status"></span><button id="pickView" hidden>查看入选片段</button><button class="strong" id="pickConfirm">存入素材库</button></div>
+</dialog>
+<dialog id="killEdit" aria-labelledby="killEditTitle">
+ <h2 id="killEditTitle">编辑击杀点</h2><p class="soft" id="killInfo"></p>
+ <div class="row"><button id="killCancel" autofocus>取消</button><span class="flex"></span><button id="killRemove">删除击杀点</button><button id="killApply" class="strong">移到播放头</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $=x=>document.getElementById(x),key='__KEY__',headers={'X-Local-Key':key,'Content-Type':'application/json'};
+let v=$('v'),clipIndex=new Map(),jobIndex=new Map(),jobClips=new Map()
+let db={jobs:[],clips:[]},cur=null,job=null,scope=0,filter=0,whole=false,ready=false,last=0,revision=-1,shown=[],pending=null,clock=0,closed=false,timer,latest=0,tstamp='',currentSrc='',network=0,inRefresh=false;
+const pad=n=>String(n).padStart(2,'0'),tc=t=>{let ms=Math.round(1000*(t||0)),s=Math.floor(ms/1000);return (s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)+'.'+String(ms%1000).padStart(3,'0')};
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const jobs=i=>jobIndex.get(i),clip=i=>clipIndex.get(i),clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
+const title=x=>x.kind==='star'?'手动标星':['','单杀','双杀','三连杀','四连杀'][x.count]||x.count+' 连杀';
+const delta=x=>x.gaps.length?Math.max(...x.gaps):1e9;
+const gapText=x=>x.gaps.map(g=>g.toFixed(2)).join(' / ')+(x.gaps.length?' s':'');
+const rate=()=>{let [a,b]=(job?.meta.rate||'60').split('/').map(Number);return a/(b||1)};
+function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3800)}
+let held=null,starBusy=false
+const removed=[]
+function undoMarker(){
+ const item=removed.at(-1)
+ if(item?.kind==='kill')return changeKill('undo',item)
+ if(item)return changeStar(null,true)
+}
+function showUndo(again=false){
+ if(!removed.length)return
+ const undo=document.createElement('button')
+ undo.id=removed.at(-1).kind==='star'?'undoStar':'undoKill'
+ undo.textContent=again?'继续撤销':'撤销';undo.title='Ctrl+Z';undo.onclick=undoMarker
+ $('toast').append(undo);clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,10000)
+}
+async function changeStar(id,restore=false){
+ const x=restore?removed.at(-1):clip(id)
+ if(starBusy||x?.kind!=='star')return
+ starBusy=true
+ try{
+  await api(restore?'restoreStar':'removeStar',{id:x.id,job:x.job,revision:db.editRevision})
+  if(restore)removed.pop()
+  else removed.push({id:x.id,job:x.job,kind:x.kind,first:x.first})
+  await refresh(true)
+  toast((restore?'已恢复标星 · ':'已删除标星 · ')+tc(x.first))
+  showUndo(restore)
+ }catch(e){toast(e.message)}
+ finally{starBusy=false;$('addKill').disabled=!ready||!job}
+}
+async function api(op,d={}){
+ const context=['view','projectInfo','backup','showProject','access','clientConfig','shutdown','shared','libraryExport','effects','retryArchive','planDeleteRecording','deleteRecording'].includes(op)?{}:{job:job?.id,id:cur?.id}
+ const res=await fetch('/action',{method:'POST',headers,body:JSON.stringify({op,...context,...d})})
+ const a=await res.json()
+ if(!res.ok||a.error&&!(op==='libraryExport'&&a.status==='error'))throw new Error(a.error||'本次请求未完成')
+ return a
+}
+function bind(id,fn){$(id).onclick=async()=>{try{await fn()}catch(e){toast(e.message)}}}
+window.onunhandledrejection=e=>toast(e.reason?.message||'操作未完成')
+async function post(op,d={},message=''){
+ if(['edit','hit','split','join','weapon','gameMode','reorder','resolve'].includes(op))d={revision:db.editRevision,...d}
+ let r=await api(op,d);if(message)toast(message);await refresh(true);return r
+}
+let customWindow=null,matchFilter=null,runningCut=null,mode='select';
+let tests=[['全部',x=>true],['连杀',x=>x.count>=2],['3K+',x=>x.count>=3],['标星',x=>x.kind==='star'],['已选',x=>x.choice.state==='keep']];
+const keptFilter=tests.length-1
+function available(x){
+ if(scope&&x.job!==scope||mode!=='cut'&&matchFilter!==null&&x.b!==matchFilter)return false
+ let w=$('wf').selectedIndex,m=$('mf').selectedIndex,g=$('gf').selectedIndex,t=$('tf').value;
+ return (!w||(w===1?!x.weapon:x.weapon===$('wf').value))&&(!m||(m===1?!x.gameMode:x.gameMode===$('mf').value))
+    &&(!g||delta(x)<=g)&&(!t||(t==='wipe'?x.wipe:t==='skip'?x.choice.state==='skip':!x.choice.state))
+}
+function resetFilters(){matchFilter=null;filter=0;for(let k of ['tf','wf','mf','gf'])$(k).selectedIndex=0}
+function order(a,b){
+ const sort=$('sort').value
+ if(sort==='newest')return b.job-a.job||b.first-a.first
+ if(sort==='time')return a.job-b.job||a.first-b.first
+ const priority=sort==='kills'?b.count-a.count:sort==='gap'?0:b.score-a.score
+ return priority||delta(a)-delta(b)||b.job-a.job||a.first-b.first
+}
+function list(reveal=false){
+ window.clipLabels?.sync()
+ const a=db.clips.filter(available);shown=a.filter(tests[filter][1]);
+ const ordered=mode==='cut'&&filter===keptFilter
+ if(ordered){const pos=new Map(db.sequence.map((id,i)=>[id,i]));shown.sort((x,y)=>pos.get(x.id)-pos.get(y.id))}
+ else shown.sort(order)
+ $('sort').hidden=ordered
+ $('candidateHead').firstChild.textContent=ordered?'入选顺序　':'候选片段　'
+ $('num').textContent=pad(shown.length);
+ $('nav').innerHTML=tests.map(([name,test],i)=>'<button data-f="'+i+'" class="'+(filter===i?'active':'')+'">'+name+' '+a.filter(test).length+'</button>').join('');
+ renderCards(reveal,true)
+}
+let windowStart=-1,scrollTick=0,cardStamp=''
+function renderCards(reveal=false,force=false){
+ const box=$('cards'),virtual=shown.length>100,step=96
+ box.classList.toggle('windowed',virtual)
+ let top=box.scrollTop
+ if(virtual&&reveal&&cur){
+  const pos=shown.indexOf(cur)*step
+  if(pos>=0&&(pos<top||pos+step>top+box.clientHeight-18))top=Math.max(0,pos-step)
+ }
+ const size=virtual?Math.max(24,Math.ceil(box.clientHeight/step)+16):shown.length
+ const start=virtual?clamp(Math.floor(top/step)-7,0,Math.max(0,shown.length-size)):0
+ if(!force&&start===windowStart)return
+ windowStart=start
+ const spacer=n=>n>0?'<div aria-hidden="true" style="height:'+n*step+'px"></div>':''
+ const batch=shown.slice(start,start+size)
+ const stamp=db.catalog+'|'+start+'|'+shown.length+'|'+batch.map(c=>c.id).join(',')
+ if(stamp===cardStamp){
+  box.querySelector('.card.current')?.classList.remove('current')
+  const current=box.querySelector('.card[data-id="'+cur?.id+'"]')
+  current?.classList.add('current')
+  if(virtual)box.scrollTop=top
+  else if(reveal&&current)current.scrollIntoView({block:'nearest',inline:'nearest'})
+  return
+ }
+ cardStamp=stamp
+ function card(x){
+ let j=jobs(x.job),src='/thumb?job='+x.job+'&time='+Math.max(0,x.first-.18).toFixed(3)+'&key='+key;
+ const status=x.choice.state==='keep'?'★ 已选':x.choice.state==='skip'?'跳过':x.wipe?'敌方团灭':x.tight?'快速连杀':'';
+ const detail=[x.gameMode,gapText(x)||x.weapon||'待确认武器'].filter(Boolean).join(' · ')
+ return '<button data-id="'+x.id+'" class="card '+(cur?.id===x.id?'current':'')+'"><div class="photo">'+(j.status==='已完成'?'<img loading="lazy" alt="" src="'+src+'">':'<span class="soft">'+esc(j.status)+'</span>')+'<time>'+(x.z-x.a).toFixed(1)+'s</time></div><div class="flex"><div class="row"><strong class="'+(x.count>=2?'green':'')+'">'+title(x)+'</strong><span class="badge '+(x.choice.state==='keep'?'green':'violet')+'">'+esc(status)+'</span></div><div class="caption"><time>'+tc(x.first)+'</time> · '+esc(detail)+'</div><div class="sub caption">'+esc(x.choice.note||j.name)+'</div></div></button>'
+ }
+ box.innerHTML=spacer(start)+batch.map(x=>x.kind==='star'
+  ? '<div class="starRow">'+card(x)+'<button class="removeStar" data-remove="'+x.id+'" aria-label="删除标星 '+tc(x.first)+'" title="删除标星 · '+tc(x.first)+'">删除</button></div>'
+  : card(x)).join('')+spacer(shown.length-start-batch.length)||'<div class="empty">没有匹配的片段<br>可调整筛选条件或导入录像</div>'
+ if(virtual){box.scrollTop=top;return}
+ if(reveal){const box=$('cards'),b=box.querySelector('.current');if(b){let r=b.getBoundingClientRect(),d=box.getBoundingClientRect();if(r.top<d.top||r.bottom>d.bottom)box.scrollTop+=r.top-d.top-8}}
+}
+$('cards').addEventListener('scroll',()=>{
+ if(shown.length<=100||scrollTick)return
+ scrollTick=requestAnimationFrame(()=>{scrollTick=0;renderCards()})
+},{passive:true})
+function updateCards(){
+ const before=cur?.id;list()
+ if(shown.length&&!shown.some(x=>x.id===before))openClip(shown[0],false)
+ else if(!shown.length&&cur){v.pause();$('num').textContent='00'}
+}
+$('nav').onclick=e=>{if(e.target.dataset.f!==undefined){filter=+e.target.dataset.f;updateCards()}}
+$('cards').onclick=e=>{
+ if(e.target.dataset.remove)return changeStar(+e.target.dataset.remove)
+ let id=e.target.closest('[data-id]')?.dataset.id;if(id)openClip(clip(+id),true)
+}
+for(const n of ['wf','mf','gf','tf','sort'])$(n).onchange=updateCards;
+const rail=$('track'),slider=$('seek'),tip=$('hoverTC')
+let drag=null,seekFrame=0,videoSpan=0,loadId=0,loading=false
+function range(){
+ if(drag)return drag.bounds
+ if(customWindow&&customWindow.job===job?.id)return [customWindow.a,customWindow.z]
+ let dur=timelineDuration()
+ const view=cur||held
+ if(whole||!view)return [0,dur||1]
+ return [view.a,Math.max(view.z,view.a+.001)]
+}
+let lastReadout=-1,lastReadoutClip=null,lastReadoutEnd=-1
+function paintTime(t,bounds=range()){
+ const [a,z]=bounds,at=sourceFrames?timelineFrames.floor(t):t,val=clamp((at-a)/(z-a),0,1)
+ // Only the ruler and its readouts snap to 60 fps. The mixer stays on the media clock.
+ const readout=v.paused||drag||cur!==lastReadoutClip||z!==lastReadoutEnd||at<lastReadout||
+  (sourceFrames?at!==lastReadout:at-lastReadout>=.032)
+ const label=readout?timelineFrames.stamp(t):null
+ positionHead(t,bounds,label)
+ if(mode==='cut')window.roughMusic?.tick(t,readout)
+ if(readout){
+  if($('now').textContent!==label)$('now').textContent=label
+  if(lastReadoutEnd!==z)$('end').textContent=timelineFrames.stamp(z)
+  slider.value=val
+  if(slider.getAttribute('aria-valuetext')!==label)slider.setAttribute('aria-valuetext',label)
+  lastReadout=at;lastReadoutClip=cur;lastReadoutEnd=z
+ }
+ railHead(val,true)
+ $('railFill').style.transform='scaleX('+val+')'
+}
+function clockUpdate(){
+ if(!job||drag||mode==='fine')return
+ let [a,z]=range(),t=v.currentTime||0
+ if(!v.paused&&ready&&!v.seeking){
+  const limit=sourceLimit()
+  const fixed=!windowDrag&&customWindow&&!window.timelineFollow.enabled
+  const end=fixed?Math.min(z,limit):limit
+  if(t>=end-.003&&Number.isFinite(end)){
+   if(windowDrag)endWindow()
+   if(runningCut?.length&&limit<=end){nextCut();return}
+   v.pause()
+   if(runningCut)stopCut()
+   if(Math.abs(t-end)>.0005)v.currentTime=end
+   t=end
+  }
+  if(!windowDrag&&customWindow&&window.timelineFollow.enabled&&t>=z){
+   ;[a,z]=followSource(t,a,z,limit)
+  }
+ }
+ paintTime(t,[a,z])
+}
+function fromX(e,bounds,rect){
+ const frac=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1)
+ const t=bounds[0]+(bounds[1]-bounds[0])*frac
+ tip.hidden=false;tip.style.left=(frac*100)+'%';tip.textContent=timelineFrames.stamp(t)
+ return sourceSeek(t,bounds)
+}
+function requestPreview(){
+ if(!drag||seekFrame||v.seeking)return
+ seekFrame=requestAnimationFrame(()=>{
+  seekFrame=0
+  if(!drag||v.seeking||!ready)return
+  if(Math.abs(v.currentTime-drag.target)>.5/(sourceFrames?60:rate()))v.currentTime=drag.target
+ })
+}
+function dragTo(e){
+ drag.target=fromX(e,drag.bounds,drag.rect)
+ paintTime(drag.target,drag.bounds);requestPreview()
+}
+slider.addEventListener('pointerdown',e=>{
+ if(!ready||!job||drag||e.button!==0||!e.isPrimary)return
+ e.preventDefault();stopCut()
+ const bounds=range(),rect=rail.getBoundingClientRect()
+ drag={capture:slider,pid:e.pointerId,bounds,rect,resume:!v.paused,target:v.currentTime}
+ slider.setPointerCapture(e.pointerId)
+ document.documentElement.classList.add('scrubbing');rail.classList.add('drag')
+ v.pause();cancelAnimationFrame(clock);$('big').hidden=true;dragTo(e)
+})
+slider.addEventListener('pointermove',e=>{
+ if(drag){if(drag.capture===slider&&drag.pid===e.pointerId)dragTo(e);return}
+ if(job&&ready)fromX(e,range(),rail.getBoundingClientRect())
+})
+slider.onpointerleave=()=>{if(!drag)tip.hidden=true}
+function release(e){
+ if(!drag||(e?.pointerId!=null&&e.pointerId!==drag.pid)||e?.currentTarget&&e.currentTarget!==drag.capture)return
+ if(e?.type==='pointerup'){
+  if(drag.capture===slider)dragTo(e);else moveTimeline(e)
+ }
+ const d=drag;drag=null;cancelAnimationFrame(seekFrame);seekFrame=0
+ document.documentElement.classList.remove('scrubbing');rail.classList.remove('drag');tip.hidden=true
+ if(d.capture?.hasPointerCapture(d.pid))d.capture.releasePointerCapture(d.pid)
+ jump(d.target,d.resume&&d.target<d.bounds[1]-.01)
+}
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])slider.addEventListener(ev,release)
+window.addEventListener('blur',()=>release())
+slider.addEventListener('keydown',e=>{
+ const [a,z]=range()
+ const cmd={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-10,PageUp:10}
+ if(!(e.key in cmd)&&!['Home','End'].includes(e.key))return
+ e.preventDefault()
+ const next=sourceFrames?timelineFrames.floor(v.currentTime)+cmd[e.key]/60:v.currentTime+cmd[e.key]/rate()
+ jump(e.key==='Home'?a:e.key==='End'?z:clamp(next,a,z))
+})
+document.addEventListener('dragstart',e=>{if(e.target.closest('button,.rail,.screen'))e.preventDefault()})
+function play(){
+ if(!ready)return toast('等待原片就绪')
+ const [a,z]=range(),t=v.currentTime
+ const canFollow=customWindow&&window.timelineFollow.enabled&&t<=z+.003&&z<Math.min(sourceLimit(),timelineDuration())-.003
+ if(t<a-.01||t>=z-.003&&!canFollow&&!window.livePlayback?.atEdge())v.currentTime=a
+ v.play().catch(e=>{if(e.name!=='AbortError'){stopCut();toast('请检查原片编码或点击播放')}})
+}
+function jump(t,go=false){if(!ready)return;if(!go||!window.livePlayback?.active())v.pause();v.currentTime=clamp(t,0,window.livePlayback?.active()?videoSpan:Number.isFinite(v.duration)?v.duration:1e6);if(go)play();clockUpdate()}
+function toggle(){stopCut();if(v.paused)play();else v.pause()}
+function transportIcon(paused){
+ const button=$('play')
+ button.innerHTML=paused?'<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1.8v12.4L14 8z"/></svg>':'<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2" width="4" height="12"/><rect x="9" y="2" width="4" height="12"/></svg>'
+ button.setAttribute('aria-label',paused?'播放':'暂停')
+}
+function attachPlayer(el){
+ el.onplay=()=>{if(el!==v)return;transportIcon(false);$('big').hidden=true;cancelAnimationFrame(clock)
+  function tick(){if(el!==v)return;clockUpdate();if(el===v&&!el.paused)clock=requestAnimationFrame(tick)}
+  clock=requestAnimationFrame(tick)}
+ el.onpause=()=>{if(el===v&&el.paused){transportIcon(true);window.roughMusic?.pause();clockUpdate();resumeStrip()}}
+ el.onwaiting=()=>{if(el===v&&el.readyState<3)window.roughMusic?.pause()}
+ el.onseeked=()=>{if(el!==v)return;if(drag)requestPreview();else clockUpdate()}
+ el.ontimeupdate=()=>{if(el===v&&(el.paused||document.hidden))clockUpdate()}
+ el.onended=()=>{if(el===v&&el.ended&&runningCut)nextCut()}
+}
+attachPlayer(v)
+function message(s){$('placeholder').innerHTML=s;$('placeholder').hidden=!s;$('big').hidden=!!s}
+async function source(j,t,go=false,force=false,ordinary=false){
+ if(!ordinary&&j&&window.livePlayback?.reuse(j,t,go))return
+ window.livePlayback?.detach()
+ const id=++loadId
+ if(!j){loading=false;ready=false;videoSpan=0;v.pause();v.removeAttribute('src');v.load();currentSrc='';message(welcome());return}
+ const marker=j.id+'-'+(j.status==='已完成'?'final':'live');
+ if(currentSrc===marker&&ready&&!force){
+  if(go&&Math.abs(v.currentTime-t)<.004&&!v.seeking)play()
+  else jump(t,go)
+  return
+ }
+ ready=false;loading=false;v.pause();videoSpan=0;currentSrc=''
+ v.onloadedmetadata=null;v.onerror=null
+ if(j.progress<.1&&j.status!=='已完成'){message('<strong>'+esc(j.status)+'</strong>等待第一段画面写入');return}
+ loading=true;message('正在打开原片…')
+ let limit=0
+ if(j.status==='录制中'){
+  if(!ordinary&&await window.livePlayback?.start(j,t,go,id))return
+  if(id!==loadId)return
+  try{
+   const snap=await fetch('/snapshot?job='+j.id,{headers})
+   if(id!==loadId)return
+   if(snap.ok)limit=(await snap.json()).limit
+   if(id!==loadId)return
+   if(!limit){loading=false;message('等待 OBS 写完当前分片…');return}
+  }catch(e){if(id===loadId){loading=false;message('暂时无法读取录像分片，正在重试')}return}
+ }
+ currentSrc=marker
+ v.onerror=()=>{if(id!==loadId)return;stopCut();loading=false;ready=false;message(j.status==='录制中'?'暂时不能读取当前分片，请点击「回看刚才」重试。标注继续运行。':'浏览器无法解码此原片，请检查本地文件或换用 Edge / Chrome。')};
+ v.onloadedmetadata=()=>{
+  if(id!==loadId)return
+  loading=false;ready=true
+  videoSpan=Number.isFinite(v.duration)&&v.duration>0?v.duration:(j.meta.duration||j.progress)
+  if(j.status!=='录制中'&&j.meta.duration)videoSpan=j.meta.duration
+  if(mode==='fine')go=false
+  message('');describe();jump(t===null?Math.max(0,videoSpan-10):t,go);$('big').hidden=!!go
+ }
+ v.src='/video?job='+j.id+'&key='+key+'&limit='+limit;v.load()
+}
+function describe(reset=false){
+ const has=!!cur,c=cur?.choice||{};
+ $('keep').classList.toggle('chosen',c.state==='keep');$('keep').textContent=c.state==='keep'?'★ 已选':'☆ 入选';
+ $('skip').classList.toggle('chosen',c.state==='skip');$('skip').textContent=c.state==='skip'?'已跳过':'跳过';
+ for(let id of ['keep','skip','inset','outset','hit','reset','note','noteBtn'])$(id).disabled=!has
+ $('prev').disabled=$('next').disabled=shown.length<2;
+ $('filename').textContent=job?.name||'';$('duration').textContent=tc(job?.meta.duration||job?.progress);
+ $('expand').disabled=!(cur||held);$('expand').textContent=whole&&(cur||held)?'回到片段':'全片';
+ for(const id of ['add','play','sound','seek'])$(id).disabled=!job
+ $('addKill').disabled=!job||!ready||starBusy
+ if(reset||!['note','weapon','gameMode'].includes(document.activeElement.id))$('note').value=window.desktop?.note(cur)??c.note??''
+ window.clipLabels?.current(cur)
+ $('title').textContent=has?title(cur)+(cur.gaps.length?' · '+gapText(cur):'')+(cur.wipe?' · 敌方团灭':''):held?(held.kind==='kill'?'击杀点已删除 · 保留预览':'标星已删除 · 保留预览'):job?'整段原片':'等待录像';
+ $('events').innerHTML=has?cur.events.map((e,i)=>'<button data-k="'+i+'" class="tight green" title="原始识别 '+tc(e.raw)+' · '+esc(e.evidence)+'">'+(cur.kind==='kill'?'K'+(i+1):'◆')+' '+tc(e.t)+'</button>').join(''):''
+ $('rangeNote').textContent=has?(cur.usable?'':'请重置入出点 · ')+tc(cur.a)+' → '+tc(cur.z)+'　'+(cur.kind==='star'?'手动标星':cur.verified?'已核对提示滑入 · 绿色为提示，命中需另标':cur.events.some(e=>e.evidence==='manual')?'人工核验':'录中初标 · 停录后检查提示')+(mode==='select'&&cur.match?'　第 '+cur.match+' 局':''):'按 K 添加击杀点，右键击杀线可编辑。标星可单独添加候选。'
+ if(cur?.kind==='star')$('events').insertAdjacentHTML('beforeend','<button class="removeStar" data-remove="'+cur.id+'" title="Delete">删除标星</button>')
+ if(cur?.kind==='kill')for(const b of $('events').children)b.title+=' · 右键编辑击杀点'
+ paintRailTicks(...range())
+ paintStudio()
+ clockUpdate()
+}
+function paintRailTicks(a,z){
+ const points=jobClips.get(job?.id)||[]
+ rail.parentElement.classList.toggle('long',z>=3599.9995)
+ const marks=new Map(),bins=Math.max(300,Math.round(rail.clientWidth))
+ function tick(t,hit){
+  if(t<a||t>z)return
+  const pos=(t-a)/(z-a)
+  marks.set(Math.round(pos*bins)*2+Number(hit),'<i'+(hit?' class="hit"':'')+' style="left:'+pos*100+'%"></i>')
+ }
+ for(const x of points)if(x.kind==='kill')for(const e of x.events){tick(e.t,false);if(x.hits[e.id]!==undefined)tick(x.hits[e.id],true)}
+ $('ticks').innerHTML=Array.from(marks.values()).join('')
+}
+function openClip(x,playNow=false,chain=false,start=x?.a||0){if(!chain)stopCut();v.pause();customWindow=null;held=null;cur=x||null;job=x?jobs(x.job):jobs(scope)||db.jobs[0]||null;whole=!x;list(true);describe(true);source(job,start,playNow,job?.status==='录制中')}
+function advance(d){if(shown.length){let i=shown.findIndex(x=>x.id===cur?.id);openClip(shown[(i+d+shown.length)%shown.length],true)}}
+$('events').onclick=e=>{if(e.target.dataset.remove)return changeStar(+e.target.dataset.remove);if(e.target.dataset.k!==undefined){$('big').hidden=true;jump(cur.events[+e.target.dataset.k].t)}}
+$('seek').oninput=e=>{if(drag)return;let [a,z]=range();$('big').hidden=true;jump(a+(z-a)*+e.target.value)}
+// The speaker always shows the current state. The label names the next action.
+function paintMuteButton(button,muted,scope,detail){
+ const music=button.id==='musicMute'
+ const action=music?(muted?'恢复配乐':'静音配乐'):(muted?'恢复声音':'设为静音')
+ const state=scope+(muted?'已静音':'未静音')
+ const mark=muted?'M17 9l5 6M17 15l5-6':'M16 8q4 4 0 8M19 5q7 7 0 14'
+ button.dataset.muted=String(muted)
+ button.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9h5l5-5v16l-5-5H3z'+mark+'"/></svg>'+action
+ button.title=music&&button.disabled?'请先选择配乐':state+'，点击'+action+'。'+detail
+ button.setAttribute('aria-label',action+'（'+scope+'）')
+}
+function paintSourceMute(){
+ if($('sound').dataset.muted!==String(v.muted))paintMuteButton($('sound'),v.muted,'原片监听','不影响配乐和成片。')
+}
+paintSourceMute()
+// Rough playback swaps in a preloaded video. Ignore changes on the standby player.
+$('screen').addEventListener('volumechange',e=>{if(e.target===v)paintSourceMute()},true)
+bind('play',toggle);bind('screen',toggle);bind('sound',()=>{v.muted=!v.muted;paintSourceMute()})
+bind('expand',()=>{if(!cur&&!held)return;stopCut();customWindow=null;whole=!whole;describe();if(!whole)jump((cur||held).a)})
+bind('prev',()=>advance(-1));bind('next',()=>advance(1));
+bind('keep',()=>post('edit',{state:cur.choice.state==='keep'?'':'keep'}))
+bind('skip',()=>post('edit',{state:cur.choice.state==='skip'?'':'skip'}))
+bind('inset',()=>post('edit',{a:v.currentTime},'已保存入点'));bind('outset',()=>post('edit',{z:v.currentTime},'已保存出点'));
+bind('reset',()=>post('edit',{a:null,z:null},'已恢复前 4 秒、后 2.2 秒的预览范围'))
+bind('noteBtn',()=>window.desktop.saveNote());$('note').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('noteBtn').click()}
+bind('hit',()=>{
+ v.pause()
+ let rows=cur.events.map((e,i)=>'<div class="task"><div class="row spread"><b>提示 '+(i+1)+'　'+tc(e.t)+'</b><span class="violet">命中 '+(cur.hits[e.id]!==undefined?tc(cur.hits[e.id]):'未标')+'</span></div><p class="soft">初标 '+tc(e.raw)+' · '+esc(e.evidence)+'</p><div class="row wrap"><button data-hit="'+e.id+'">命中设为 '+tc(v.currentTime)+'</button><button data-clear="'+e.id+'">清除命中</button>'+(i?'<button data-split="'+e.id+'">从这里拆开</button>':'')+'</div></div>').join('')
+ $('hitrows').innerHTML=rows+(cur.choice.split?'<button data-join="1">取消手动拆分</button>':'')
+ if(cur.kind==='kill')for(const b of $('hitrows').querySelectorAll('[data-hit]')){
+  const remove=document.createElement('button')
+  remove.dataset.removeKill=b.dataset.hit;remove.textContent='删除击杀点'
+  b.parentElement.append(remove)
+ }
+ $('hits').showModal()
+})
+$('hitrows').onclick=async e=>{let d=e.target.dataset;if(!Object.keys(d).length)return;$('hits').close()
+ if(d.removeKill)return changeKill('remove',{job:job.id,event:+d.removeKill})
+ if(d.split)await post('split',{event:d.split});else if(d.join)await post('join');else await post('hit',{event:d.hit||d.clear,t:d.hit?v.currentTime:null},'命中已更新')}
+bind('liveReplay',async()=>{
+ const j=db.jobs.find(x=>x.status==='录制中')
+ if(!j)return
+ if(scope&&scope!==j.id)await selectJob(j.id)
+ customWindow=null;job=jobs(j.id);cur=null;held=null;whole=true;list();describe(true)
+ await source(job,null,true,true)
+})
+bind('add',async()=>{
+ if(!ready||!job)return toast('请先打开录像')
+ const at=v.currentTime
+ await post('star',{job:job.id,t:at},'已标星 · '+tc(at))
+})
+bind('liveStar',()=>post('star',{job:0},'已在录制时间轴标星'))
+
+
+const archiveStates={waiting:'等待写完',queued:'入库排队中',copying:'归档中',done:'已归档',linked:'原位引用',error:'入库失败'}
+const archiveRetries=new Set(),archiveIssues=new Map()
+function archiveBadge(j){
+ const a=j.meta.archive,state=a?.status
+ if(!archiveStates[state])return ''
+ const label=state==='waiting'&&j.status==='录制中'?'等待停录':archiveStates[state]
+ const detail=state==='error'?'打开「任务」重试 · '+(a.error||''):a.path||a.sourcePath
+ return '<span class="archiveBadge" data-archive="'+state+'" title="'+esc(detail)+'">'+label+'</span>'
+}
+function taskRow(j){
+ const a=j.meta.archive,active=['录制中','识别中','等封装','排队','校准中'].includes(j.status)
+ const failed=a?.status==='error',retrying=archiveRetries.has(j.id)
+ if(!failed)archiveIssues.delete(j.id)
+ return '<div class="row"><h3 class="flex caption" title="'+esc(j.name)+'">'+esc(j.name)+'</h3>'+archiveBadge(j)+'</div>'+
+  '<progress aria-label="分析进度"></progress>'+
+  '<div class="taskEta" hidden></div>'+
+  (j.error?'<p class="warning">'+esc(j.error)+'</p>':'')+
+  (failed?'<p class="warning">'+esc(archiveIssues.get(j.id)||a.error||'请检查原录像和素材库目录。')+'</p>':'')+
+  '<div class="row wrap"><span class="soft flex"></span>'+
+  (failed?'<button data-retry-archive="'+j.id+'" title="'+(active?'本次分析完成后可重试入库':'检查原片路径、写入权限或磁盘空间后重试，保留分析结果')+'" '+(active||retrying?'disabled':'')+'>'+(retrying?'正在提交…':'重试入库')+'</button>':'')+
+  (['done','linked'].includes(a?.status)?'<button data-show-archive="'+j.id+'" title="'+esc(a.path||j.path)+'">在库中查看</button>':'')+
+  '<button data-open="'+j.id+'">查看录像</button>'+
+  (canSupplement(j)?'<button data-supplement="'+j.id+'" title="只扫描击倒提示框，添加漏掉的击倒，保留现有对局和手动编辑">补扫击倒</button>':'')+
+  (active?'<button data-stop="'+j.id+'" title="停止分析不会停止 OBS 录制">停止分析</button>':'<button data-re="'+j.id+'">重新分析</button>')+'</div>'
+}
+function tasks(){
+ // Keep the buttons in place while /state updates analysis progress.
+ const list=$('jobs')
+ if(!db.jobs.length){list.dataset.ids='';list.innerHTML='<p class="soft">导入录像或跟随 OBS 后，任务会出现在这里。</p>';return}
+ const ids=db.jobs.map(j=>j.id).join(',')
+ if(list.dataset.ids!==ids||list.children.length!==db.jobs.length){
+  list.replaceChildren(...db.jobs.map(()=>{const row=document.createElement('div');row.className='task';return row}))
+  list.dataset.ids=ids
+ }
+ db.jobs.forEach((j,i)=>{
+  const row=list.children[i],html=taskRow(j)
+  if(row.content!==html){row.innerHTML=html;row.content=html}
+  const bar=row.querySelector('progress')
+  const eta=j.eta,aux=eta&&eta.stage!=='识别'
+  bar.max=aux?1:j.meta.duration||j.progress||1
+  bar.value=aux?eta.progress:j.progress||0
+  bar.setAttribute('aria-label',(eta?.stage||'分析')+'进度')
+  const phase=eta?.stage||(j.meta.archive?.status==='copying'?'归档':j.status==='识别中'?'识别':j.status==='校准中'?'校准':'')
+  const info=row.querySelector('.taskEta')
+  info.hidden=!phase
+  info.textContent=phase?phase+(eta?' '+Math.min(99,Math.floor(eta.progress*100))+'%':'')+' · '+taskEta(eta):''
+  row.querySelector('span.soft').textContent=[j.status,tc(j.progress),j.num+' 组',j.meta.tracks?j.meta.tracks+' 条音轨':'',j.meta.fallback?'封装后补扫':''].filter(Boolean).join('　')
+ })
+}
+$('jobs').onclick=async e=>{
+ const d=e.target.dataset
+ if(d.open){$('tasks').close();await selectJob(+d.open)}
+ if(d.stop)await post('cancel',{job:+d.stop})
+ if(d.re)await post('retry',{job:+d.re},'原条目已加入队列，保留手动标记')
+ if(d.supplement)await supplementRecording(+d.supplement)
+ if(d.showArchive){
+  const j=jobs(+d.showArchive)
+  $('tasks').close()
+  window.sharedLibrary.open(false,j.meta.archive.path||j.path||j.name)
+ }
+ if(d.retryArchive){
+  const id=+d.retryArchive
+  if(archiveRetries.has(id))return
+  archiveRetries.add(id);archiveIssues.delete(id);tasks()
+  try{await post('retryArchive',{job:id},'已提交入库重试，保留分析结果')}
+  catch(e){archiveIssues.set(id,e.message)}
+  finally{archiveRetries.delete(id);if($('tasks').open)tasks()}
+ }
+}
+bind('archivePreferences',()=>$('preferences').click())
+function status(){
+ let running=db.jobs.filter(j=>j.status==='录制中'),j=running[0]||db.jobs.find(j=>['识别中','校准中','等封装'].includes(j.status)),n=db.sequence.length
+ $('watch').className='plain '+(db.watch?'green':'soft');$('watch').innerHTML='<i class="bubble"></i>'+(running.length?'跟随录制中':db.watch?'正在监控':'监控已停');
+ const failures=db.jobs.filter(j=>j.meta.archive?.status==='error').length
+ const archiving=db.jobs.filter(j=>['queued','copying'].includes(j.meta.archive?.status)).length
+ const counts=[archiving?archiving+' 份正在入库':'',failures?failures+' 份入库失败':''].filter(Boolean).join(' · ')
+ $('watch').title=db.folder;$('manage').textContent=failures?'任务 · 入库失败 '+failures:'任务 '+db.jobs.length
+ $('manage').classList.toggle('archiveFailed',!!failures)
+ const clockJob=db.jobs.find(x=>x.eta)
+ $('manage').title=clockJob?clockJob.name+' · '+clockJob.eta.stage+' · '+taskEta(clockJob.eta):counts||'分析与入库'
+ if($('taskCounts').textContent!==counts)$('taskCounts').textContent=counts
+ $('summary').textContent=j?(j.status+' · '+tc(j.progress)+' · '+j.num+' 组'+(j.eta?' · '+taskEta(j.eta,true):'')):(db.jobs.length+' 份录像　'+db.clips.length+' 组　'+db.clips.reduce((n,x)=>n+x.count,0)+' 次击倒')
+ $('export').textContent='导出序列'+(n?' · '+n:'');$('export').disabled=!n;
+ $('allOut').disabled=!job||job.status!=='已完成';$('liveStar').disabled=!running.length;
+ $('liveReplay').hidden=!running.length;
+ $('hot').textContent=db.hotkey?'Ctrl + Alt + F9':running.length?'热键占用':'';
+ $('dirLabel').textContent=db.folder;$('watchBtn').textContent=db.watch?'暂停监控':'开启监控';$('wsstatus').textContent=db.obs.status||'未启用 · 本地文件跟随可用'
+ updateStudio();
+ let items='<option value="0">全部录像</option>'+db.jobs.map(j=>'<option value="'+j.id+'">#'+j.id+' · '+esc(j.name)+'</option>').join('')
+ if(items!==tstamp){$('source').innerHTML=items;tstamp=items;$('source').value=String(scope)}
+ if($('tasks').open)tasks();
+ if(db.notice&&db.notice!==latest){toast(db.notice);latest=db.notice}
+}
+async function refresh(force=false,reset=false){
+ if(deletingRecording||drag||windowDrag||inRefresh&&!force)return
+ const seq=++network;inRefresh=true
+ try{
+  let r=await fetch('/state?job='+scope+(!force&&db.catalog!==undefined?'&known='+db.catalog:''),{headers})
+  if(r.status===403&&!closed){window.desktop?.offline(true);return}
+  if(!r.ok)throw Error('无法读取工程')
+  let data=await r.json();if(seq!==network)return
+  if(drag||windowDrag)return
+  if(!window.desktop.accepts(data))return
+  queueMicrotask(()=>window.desktop.receive(data))
+  if(data.ticks){
+   for(const tick of data.ticks){const j=jobs(tick.id);if(j){j.progress=tick.progress;j.eta=tick.eta}}
+   db.obs=data.obs;db.hotkey=data.hotkey;db.notice=data.notice;revision=data.rev
+   for(const k of ['render','autopilot','fineVersion','mediaRevision','agents','frames','shared','project','instanceId','dockUrl','command'])if(k in data)db[k]=data[k]
+   if(mode!=='fine'&&job&&!ready&&!loading&&job.progress>0&&!currentSrc)source(job,cur?.a||0,false,true)
+   status();return
+  }
+  if(runningCut&&db.editRevision!==data.editRevision){
+   const incoming=new Map(data.clips.map(x=>[x.id,x]))
+   if(data.sequence.length!==db.sequence.length||data.sequence.some((id,i)=>{
+    const x=clip(id),y=incoming.get(id)
+    return id!==db.sequence[i]||!x||!y||x.a!==y.a||x.z!==y.z||x.job!==y.job
+   })){stopCut();v.pause();toast('镜头或顺序已更新，连播已暂停')}
+  }
+  const old=cur,oldJob=job,firstRun=revision<0;db=data;
+  jobIndex=new Map(db.jobs.map(x=>[x.id,x]));clipIndex=new Map(db.clips.map(x=>[x.id,x]))
+  if(scope&&!jobs(scope)){scope=0;matchFilter=null;$('source').value='0'}
+  jobClips=new Map()
+  for(const x of db.clips){if(!jobClips.has(x.job))jobClips.set(x.job,[]);jobClips.get(x.job).push(x)}
+  if(!force&&revision===data.rev){status();return}
+  revision=data.rev;cur=cur?clip(cur.id):null;job=job?jobs(job.id):null;
+  if(!reset&&old?.kind==='star'&&!cur&&job?.id===old.job)held={id:old.id,job:old.job,a:old.a,z:old.z}
+  if(!reset&&job&&old?.kind==='kill'&&job.id===old.job&&!cur){
+   const ids=new Set(old.events.map(e=>e.id))
+   cur=jobClips.get(job.id)?.find(x=>x.kind==='kill'&&x.events.some(e=>ids.has(e.id)))||null
+   if(!cur)held={id:old.id,job:old.job,a:old.a,z:old.z,kind:'kill'}
+  }
+  if(held&&job?.id===held.job&&clip(held.id)){cur=clip(held.id);held=null}
+  const live=db.jobs.find(j=>j.status==='录制中');
+  if(firstRun&&live)$('sort').value='newest';
+  if(mode==='fine'){status();return}
+  if(firstRun||reset||(!job&&db.jobs.length)||(old&&!cur&&!held)){
+   list();openClip(firstRun||reset||!job?null:shown[0]||null)
+  }else{
+   list();describe()
+   if(job&&oldJob?.status!=='已完成'&&job.status==='已完成'&&!window.livePlayback?.finalize(job))source(job,ready?v.currentTime:(cur?.a||0),ready&&!v.paused,true)
+   else if(job&&!loading&&!ready&&job.progress>0&&!currentSrc)source(job,cur?.a||0,false,true)
+  }
+  status()
+ }catch(e){if(!closed&&seq===network)window.desktop?.offline();if(force)console.error(e)}finally{if(seq===network)inRefresh=false}
+}
+async function selectJob(i){
+ if(mode==='fine'&&!workspace(false))return
+ scope=i;resetFilters();$('source').value=String(i)
+ await refresh(true,true)
+}
+function filterRecording(id){
+ scope=id;matchFilter=null;$('source').value=String(id)
+ if(id)openClip(null)
+ else{customWindow=null;list();describe()}
+}
+$('source').onchange=()=>filterRecording(+$('source').value)
+const recordingDialog=$('recordingDelete'),recordingMenu=$('recordingMenu')
+let recordingPlan=null,deletingRecording=false,menuJob=0,menuScroll=0
+function canSupplement(j){return j.canSupplement??(j.status==='已完成')}
+function supplementRecording(id){
+ return post('supplement',{job:id},'已加入补扫队列，保留现有对局和标记')
+}
+function closeRecordingMenu(restore=false){
+ if(!menuJob)return
+ const button=$('files').querySelector('[data-job="'+menuJob+'"]')
+ button?.setAttribute('aria-expanded','false')
+ menuJob=0
+ recordingMenu.hidden=true
+ if(restore)button?.focus({preventScroll:true})
+}
+function showRecordingMenu(e,keyboard){
+ const button=e.target.closest('[data-job]'),id=+button?.dataset.job
+ const row=jobs(id)
+ if(!row)return
+ e.preventDefault()
+ e.stopPropagation()
+ closeRecordingMenu()
+ if(recordingDialog.open||deletingRecording)return
+ menuJob=id
+ menuScroll=$('files').scrollTop
+ button.setAttribute('aria-expanded','true')
+ $('recordingFilter').textContent=scope===id?'取消筛选':'筛选此录像'
+ $('recordingSupplement').hidden=!canSupplement(row)
+ recordingMenu.hidden=false
+ const rect=button.getBoundingClientRect()
+ const x=keyboard?rect.left+16:e.clientX,y=keyboard?rect.bottom:e.clientY
+ recordingMenu.style.left=clamp(x,6,innerWidth-recordingMenu.offsetWidth-6)+'px'
+ recordingMenu.style.top=clamp(y,6,innerHeight-recordingMenu.offsetHeight-6)+'px'
+ $('recordingFilter').focus({preventScroll:true})
+}
+$('files').oncontextmenu=e=>showRecordingMenu(e,!e.clientX&&!e.clientY)
+$('files').addEventListener('keydown',e=>{
+ if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))showRecordingMenu(e,true)
+})
+document.addEventListener('pointerdown',e=>{if(!recordingMenu.contains(e.target))closeRecordingMenu()},true)
+for(const event of ['blur','resize'])window.addEventListener(event,()=>closeRecordingMenu())
+$('files').addEventListener('scroll',()=>{if($('files').scrollTop!==menuScroll)closeRecordingMenu()})
+recordingMenu.oncontextmenu=e=>e.preventDefault()
+recordingMenu.onkeydown=e=>{
+ e.stopPropagation()
+ if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();closeRecordingMenu(true);return}
+ const items=[...recordingMenu.querySelectorAll('button:not([hidden])')]
+ const step=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0
+ if(step){e.preventDefault();items[(items.indexOf(e.target)+step+items.length)%items.length].focus()}
+}
+recordingMenu.onclick=e=>{
+ const action=e.target.closest('button')?.id,id=menuJob
+ if(!action)return
+ closeRecordingMenu(true)
+ if(!jobs(id))return
+ if(action==='recordingFilter')filterRecording(scope===id?0:id)
+ if(action==='recordingSupplement')supplementRecording(id)
+ if(action==='recordingMenuDelete')confirmRecordingDelete(id)
+}
+async function confirmRecordingDelete(id){
+ if(!jobs(id)||recordingDialog.open||deletingRecording)return
+ const request=recordingPlan={job:id}
+ $('recordingName').textContent=jobs(id).name
+ $('recordingImpact').textContent='正在检查关联片段和归档…'
+ $('recordingArchive').textContent=''
+ $('recordingConfirm').disabled=true
+ recordingDialog.showModal()
+ try{
+  const plan=await api('planDeleteRecording',{job:id})
+  if(recordingPlan!==request||!recordingDialog.open)return
+  const extra=plan.duplicates?'及 '+plan.duplicates+' 条重复记录':''
+  const saved=plan.saved?'、素材库中的 '+plan.saved+' 个片段':''
+  $('recordingName').textContent=plan.name
+  $('recordingImpact').textContent='将删除这条录像记录'+extra+'、'+plan.clips+' 个切分片段'+saved+'。此操作无法撤销。'
+  $('recordingArchive').textContent=plan.archive?'归档副本将永久删除，无法恢复。':plan.reason||'不会删除任何录像文件。'
+  request.plan=plan
+  $('recordingConfirm').disabled=!plan.token
+ }catch(err){
+  if(recordingPlan===request)$('recordingImpact').textContent=err.message
+ }
+}
+recordingDialog.oncancel=e=>{if(deletingRecording)e.preventDefault()}
+$('recordingCancel').onclick=()=>recordingDialog.close()
+$('recordingConfirm').onclick=async()=>{
+ const {job:id,plan}=recordingPlan||{}
+ if(!recordingDialog.open||!plan?.token||deletingRecording)return
+ deletingRecording=true
+ $('recordingCancel').disabled=$('recordingConfirm').disabled=true
+ // Retire in-flight state requests before releasing the media handles.
+ ++network;inRefresh=false
+ const release=job?.id===id||plan.duplicates>0
+ try{
+  if(release){suspendStrip();leaveSource()}
+  else if(standby?.job===id||runningCut?.some(i=>clip(i)?.job===id))stopCut()
+  const result=await api('deleteRecording',{job:id,token:plan.token})
+  const gone=new Set(result.removed)
+  if(gone.has(selectionScope))selectionScope=0
+  for(let i=removed.length-1;i>=0;i--)if(gone.has(removed[i].job))removed.splice(i,1)
+  deletingRecording=false
+  await refresh(true,gone.has(job?.id))
+  recordingDialog.close()
+  toast(result.archive?'已删除录像记录、关联片段和归档副本':'已删除录像记录和关联片段，录像文件已保留')
+ }catch(err){
+  $('recordingImpact').textContent=err.message
+  $('recordingArchive').textContent=''
+  if(release&&job)source(job,returnTime?.t??cur?.a??0)
+ }finally{
+  recordingPlan=null;deletingRecording=false;$('recordingCancel').disabled=false
+ }
+}
+bind('manage',()=>{
+ tasks();$('tasks').showModal()
+ $('jobs').querySelector('[data-retry-archive]')?.closest('.task').scrollIntoView({block:'nearest'})
+})
+bind('inbox',()=>api('inbox'))
+function settings(){
+ $('gap').value=db.gap
+ $('gap').disabled=$('followGap').checked=!!db.followGap
+ $('prefs').showModal()
+}
+$('followGap').onchange=async()=>{
+ const follow=$('followGap').checked
+ $('gap').disabled=follow
+ if(follow){
+  const cfg=await api('defaults')
+  if($('followGap').checked)$('gap').value=cfg.gap
+ }
+}
+bind('settings',()=>{$('obsSetup').close();return settings()});bind('watch',settings);
+bind('watchBtn',()=>post('watch',{value:!db.watch}));bind('dir',()=>post('directory'));
+bind('gapBtn',async()=>{await post('gap',{value:$('gap').value,follow:$('followGap').checked});$('prefs').close();toast('已更新分组间隔')})
+async function connect(b){await post('obs',{enabled:b,port:$('port').value,password:$('pwd').value,chapters:$('chap').checked});$('pwd').value=''}
+bind('connect',()=>connect(true));bind('disconnect',()=>connect(false));
+bind('import',async()=>{let r=await api('import');if(r.job)await selectJob(r.job)})
+async function output(s){const r=await api('export',{scope:s,job:s==='job'?job.id:0});toast('导出 '+r.count+' 段 · '+(r.xml?'含 XML 画面序列':'素材规格不适用 XML')+' · '+r.folder)}
+bind('export',()=>output('selected'));bind('allOut',()=>output('job'));bind('folder',()=>api('folder'))
+document.addEventListener('keydown',e=>{
+ if(closed||mode==='fine')return
+ if(e.isComposing||document.querySelector('dialog[open]')||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='z'&&removed.length){
+  e.preventDefault();if(!e.repeat)undoMarker();return
+ }
+ if(e.key==='Delete'&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&cur?.kind==='star'&&shown.includes(cur)){
+  e.preventDefault();if(!e.repeat)changeStar(cur.id);return
+ }
+ if(e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return
+ let key=e.key.toLowerCase(),btn={' ':'play',s:'keep',x:'skip',i:'inset',o:'outset',k:'addKill',arrowleft:'prev',arrowright:'next'}[key]
+ if(btn){e.preventDefault();if(!e.repeat)$(btn).click()}
+ if(key===','||key==='.'){
+  e.preventDefault();$('big').hidden=true
+  const dir=key===','?-1:1
+  jump(sourceFrames?timelineFrames.floor(v.currentTime)+dir/60:(Math.round(v.currentTime*rate())+dir+.05)/rate())
+ }
+})
+</script><script src="/task_eta.js"></script><script src="/studio.js"></script><script src="/timeline.js"></script><script src="/live.js"></script><script src="/mix.js"></script><script src="/keyframes.js"></script><script src="/audio_fx.js"></script><script src="/visual_fx.js"></script><script src="/stock.js"></script><script src="/captions.js"></script><script src="/fine.js"></script><script src="/desktop.js"></script><script src="/shared.js"></script><script src="/shared_export.js"></script><script src="/preferences.js"></script><script>refresh(true);setInterval(()=>{if(!closed)refresh()},650)
+</script></html>

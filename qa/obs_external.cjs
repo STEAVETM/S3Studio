@@ -1,0 +1,42 @@
+// exercises only the fixture's fake, private OBS roaming directory
+const {chromium}=require(process.env.S3_PLAYWRIGHT||'playwright')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path')
+;(async()=>{
+ const browser=await chromium.launch({headless:true,channel:'msedge',args:['--mute-audio','--no-first-run','--disable-background-networking']})
+ try{
+  const page=await browser.newPage({viewport:{width:1300,height:790}})
+  const errors=[]
+  page.on('pageerror',err=>errors.push(err.message))
+  page.setDefaultTimeout(8000)
+  await page.goto(process.env.QA_URL)
+  await page.waitForFunction(()=>document.documentElement.dataset.desktopReady==='1'&&db.jobs.length===3)
+  const previous=await page.evaluate(()=>[db.folder,db.watch])
+  await page.click('#adapt')
+  await page.waitForSelector('#obsAdvice[data-support=unknown]')
+  assert.match(await page.innerText('#obsSetup'),/自行安装 OBS Studio/)
+  assert.equal(await page.locator('#launch,#portable').count(),0)
+  await page.click('#existing')
+  await page.waitForFunction(()=>$('obsReport').textContent.includes('自行安装'))
+  assert.deepEqual(await page.evaluate(()=>[db.folder,db.watch]),previous)
+  const base=process.env.S3STUDIO2_HOME
+  assert(base&&path.basename(base)==='testhome')
+  const obs=path.join(base,'roaming','obs-studio'),profile=path.join(obs,'basic','profiles','demo')
+  const video=path.join(base,'测试录像目录')
+  fs.mkdirSync(profile,{recursive:true});fs.mkdirSync(video,{recursive:true})
+  fs.writeFileSync(path.join(obs,'user.ini'),'[Basic]\nProfileDir=demo\n')
+  const contents='[Output]\nMode=Simple\n[SimpleOutput]\nFilePath='+video.replaceAll('\\','/')+'\nRecFormat2=hybrid_mp4\n'
+  fs.writeFileSync(path.join(profile,'basic.ini'),contents)
+  await page.click('#obsRecheck')
+  await page.waitForSelector('#obsAdvice[data-support=live]')
+  await page.click('#existing')
+  await page.waitForFunction(()=>db.watch&&db.folder.endsWith('测试录像目录')&&!$('restoreOBS').disabled)
+  await page.screenshot({path:'obs-setup.png'})
+  await page.click('#restoreOBS')
+  await page.waitForFunction(()=>$('restoreOBS').disabled)
+  assert.deepEqual(await page.evaluate(()=>[db.folder,db.watch]),previous)
+  assert.equal(fs.readFileSync(path.join(profile,'basic.ini'),'utf8'),contents)
+  assert.deepEqual(errors,[])
+  console.log('PASS missing OBS, manual setup notice, installed OBS detection, follow, restore, untranslated settings unchanged')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

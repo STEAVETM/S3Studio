@@ -1,0 +1,9 @@
+# Preserve exact file and license checksums on Windows and Linux.
+* -text
+*.png binary
+*.webm binary
+*.npy binary
+*.wasm binary
+*.ttf binary
+*.otf binary
+*.onnx binary

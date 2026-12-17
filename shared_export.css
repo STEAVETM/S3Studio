@@ -1,0 +1,106 @@
+/* 独立导出面板也在未打开工程的素材库中使用。 */
+#sharedExportDialog{
+ --sxLine:var(--line);--sxQuiet:var(--quiet);--sxBlue:#91bfff;
+ box-sizing:border-box;color-scheme:dark;color:#f1f1f4;background:#202023;
+ width:min(758px,96vw);max-width:none;max-height:95dvh;padding:0;margin:auto;
+ border:1px solid #525b69;border-radius:8px;box-shadow:0 16px 56px #000a;
+ overflow:auto;overscroll-behavior:contain;scrollbar-color:#4d5666 #1b1e24;scrollbar-width:thin;
+ font:12px/1.5 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;text-align:left
+}
+#sharedExportDialog:has(#sxSetup[hidden]){width:min(565px,96vw)}
+#sharedExportDialog::backdrop{background:rgba(6,8,12,.68)}
+#sharedExportDialog *{box-sizing:border-box}
+#sharedExportDialog [hidden],#sharedLibrary #shExportStatus[hidden]{display:none!important}
+#sharedExportDialog :is(h2,h3,p){margin:0}
+#sharedExportDialog h2{font-size:16px;font-weight:550;flex:1}
+#sharedExportDialog h3{font-size:13px;font-weight:550}
+#sharedExportDialog :is(button,select){
+ color:#ededf2;background:var(--control);border-radius:8px;border:1px solid var(--control-stroke);cursor:pointer;
+ font:500 12px/1.4 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+ padding:6px 12px;min-height:30px;min-width:0;white-space:nowrap;flex:none
+}
+#sharedExportDialog :is(button,select):enabled:hover{background:var(--control-hover);border-color:#ffffff30;filter:none}
+#sharedExportDialog :is(button,select):disabled{cursor:default;opacity:.47}
+#sharedExportDialog button.sxPrimary{padding-inline:17px}
+#sharedExportDialog :is(.sxHead,.sxFoot,.sxLine,#sxWarning){display:flex;align-items:center;gap:10px}
+#sharedExportDialog :is(.sxHead,.sxFoot){padding:11px 18px;background:var(--chrome)}
+#sharedExportDialog .sxHead{border-bottom:1px solid var(--sxLine);padding-right:12px}
+#sharedExportDialog .sxHead>svg,#sxLocation>svg{color:var(--sxBlue);flex:none}
+#sharedExportDialog #sxClose{padding:4px;display:grid;place-items:center;background:transparent;border-color:transparent;color:#bec8d6}
+#sharedExportDialog #sxClose:enabled:hover{background:#343c49;color:#fff}
+#sharedExportDialog .sxFoot{border-top:1px solid var(--sxLine)}
+#sxInfo,#sxError{min-width:0;flex:1;color:var(--sxQuiet)}
+#sxSetup{display:grid;grid-template-columns:minmax(0,1fr) 275px}
+#sxSetup>div{min-width:0;padding:18px}
+#sxSetup .sxBatch{background:#191c21;display:flex;flex-direction:column;gap:12px}
+#sxSetup .sxLine{justify-content:space-between;flex-wrap:wrap;gap:4px}
+#sxTypes,#sxDone{font-size:11.5px;color:#b5c1d3;font-variant-numeric:tabular-nums}
+#sxList{
+ flex:1 1 clamp(135px,35dvh,288px);list-style:none;overflow:auto;overscroll-behavior:contain;
+ padding:0;margin:0;background:#14171b;border:1px solid #333945;border-radius:4px;counter-reset:sx-index;
+ scrollbar-color:#48505e #16191f;scrollbar-width:thin
+}
+#sxList li{position:relative;padding:9px 11px 9px 42px;counter-increment:sx-index;user-select:text}
+#sxList li+li{border-top:1px solid #2b303a}
+#sxList li:before{content:counter(sx-index,decimal-leading-zero);position:absolute;top:12px;left:4px;width:30px;text-align:center;color:#8594ac;font:11px Consolas,monospace}
+#sxList li div,#sxName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sxList li div+div{color:#9daec5;font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:3px}
+#sxSetup p,#sxKeep{color:var(--sxQuiet);font-size:11.5px;line-height:1.65}
+#sxSetup .sxSetupVideo{border-left:1px solid var(--sxLine)}
+#sharedExportDialog label{display:block;font-weight:500;color:#bfcada;margin:13px 0 6px}
+#sharedExportDialog select{width:100%;padding:6px 8px;background:#14171d;font-weight:400;font-variant-numeric:tabular-nums}
+#sharedExportDialog select+p{margin-top:5px}
+#sxSetup .sxCodec{border-top:1px solid var(--sxLine);margin-top:15px;padding-top:13px}
+#sxSetup .sxCodec strong{font:600 12px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--sxBlue)}
+#sxSetup .sxCodec p{margin-top:4px}
+#sxTask{padding:22px 20px}
+#sxTask .sxLine{justify-content:space-between}
+#sharedExportDialog #sxState{font-size:15px}
+#sxPercent{color:var(--sxBlue);font:500 16px Consolas,monospace}
+#sxProgress{display:block;width:100%;height:7px;margin:14px 0 10px;accent-color:#7fafff;border:0;border-radius:6px;overflow:hidden}
+#sxProgress::-webkit-progress-bar{background:#353c49}
+#sxProgress::-webkit-progress-value{background:#7fafff;transition:width .3s ease}
+#sxTask[data-status=done] #sxProgress::-webkit-progress-value{background:#6ad9b1}
+#sxTask[data-status=done] #sxPercent{color:#79e2be}
+#sxTask[data-status=error] #sxProgress::-webkit-progress-value{background:#e29b72}
+#sxTask[data-status=error] #sxPercent{color:#ffb887}
+#sxName{flex:1;min-width:0;color:#c6d1df;user-select:text}
+#sxLocation{
+ margin-top:18px;padding:12px;display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) auto;
+ gap:11px;color:#a3b0c4;background:#15181e;border:1px solid #363d49;border-radius:5px
+}
+#sxFolder{color:#e1e6ed;overflow-wrap:anywhere;user-select:text;max-height:16dvh;overflow:auto}
+#sharedExportDialog #sxKeep,#sharedExportDialog #sxTaskError{margin-top:14px}
+#sharedExportDialog #sxCancel:enabled{color:#ffb996;border-color:#70483a;background:#382825}
+#sharedExportDialog #sxCancel:enabled:hover{background:#52332c}
+#sxWarning{border-top:1px solid #694331;background:#342822;padding:10px 18px}
+#sxError,#sxTaskError{color:#ffbb96;overflow-wrap:anywhere;max-height:16dvh;overflow:auto;user-select:text}
+#sharedLibrary #shExportStatus{color:#abd0ff;border-color:#415f85;background:#25354c;font-variant-numeric:tabular-nums}
+#sharedLibrary #shExportStatus[data-status=error]{color:#ffbd98}
+#openShared[data-export-status]{position:relative}
+#openShared[data-export-status]::after{
+ content:"";position:absolute;bottom:0;left:0;width:var(--sxDone);border-radius:2px;height:2px;pointer-events:none;
+ background:#80b5ff;transition:width .35s ease
+}
+#openShared[data-export-status=done]::after{background:#73d8b6}
+#openShared[data-export-status=error]::after{background:#f1a477}
+@media(max-height:680px){
+ #sxSetup>div{padding:14px}
+ #sharedExportDialog label{margin-top:9px}
+ #sxSetup .sxCodec{margin-top:11px;padding-top:9px}
+}
+@media(max-width:650px){
+ #sxSetup{grid-template-columns:100%}
+ #sxSetup .sxSetupVideo{border-left:0;border-top:1px solid var(--sxLine)}
+ #sxList{flex-basis:120px}
+ #sharedExportDialog .sxFoot{flex-wrap:wrap;justify-content:flex-end}
+ #sxInfo{flex-basis:100%}
+}
+
+/* Running tasks use one compact secondary line. */
+.taskEta,#sharedExportDialog .taskEta,#files .bin small[data-bin-time]{
+ color:#a7ccfa;font-size:12px;line-height:1.55;letter-spacing:.01em;font-variant-numeric:tabular-nums;
+}
+.taskEta{margin:3px 0 7px;overflow-wrap:anywhere}
+.taskEta[hidden],#files .bin small[data-bin-time][hidden]{display:none}
+#files .bin small[data-bin-time]:not([hidden]){display:block;margin-top:3px}

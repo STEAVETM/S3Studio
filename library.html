@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>素材库 · S3 Studio</title>
+<style>
+:root{color-scheme:dark;--fg:#f1f4fa;--bg:#14161b;--layer:#1e2127;--tint:#aeb8c8;--lime:#6bd4b4;--ln:#373b44;--violet:#b2a7ff;--blue:#77aaff;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;color:var(--fg);background:var(--bg);font:14px/1.5 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif}
+[hidden]{display:none!important}
+button,select,input{font:inherit;font-size:13px;color:inherit;background:#272c34;border:1px solid #434957;border-radius:5px;min-height:32px;padding:5px 10px;max-width:100%}
+button,select,input[type=checkbox]{cursor:pointer}button{white-space:nowrap;font-weight:550;user-select:none}button:hover:enabled,select:hover{border-color:#91a6bf;filter:brightness(1.16)}button:disabled{opacity:.46;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue)}
+button.strong{background:#3878dc;border-color:#5391f4;color:white}button.plain{background:transparent;border-color:transparent}
+.flex{flex:1;min-width:0}.caption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.soft{color:var(--tint)}
+.row{display:flex;align-items:center;gap:8px}.spread{justify-content:space-between}.wrap{flex-wrap:wrap}
+dialog{background:var(--layer);border-radius:8px;border:1px solid #404956;color:var(--fg);max-height:95vh;padding:18px}
+dialog::backdrop{background:#060914bd}dialog p{margin:8px 0;overflow-wrap:anywhere}
+dialog h2{font-size:17px;margin:0}input[type=checkbox]{accent-color:var(--blue);min-height:16px}
+body #sharedLibrary{margin:0;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}
+</style>
+<link rel="stylesheet" href="/shared.css"><link rel="stylesheet" href="/shared_export.css">
+<link rel="stylesheet" href="/controls.css">
+<body><script>
+'use strict'
+const key='__KEY__',$=id=>document.getElementById(id)
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
+window.s3Standalone=true
+window.s3LibraryBusy=()=>!!(window.sharedExport?.busy()||window.sharedLibrary?.dirty()||window.sharedLibrary?.pending())
+window.desktop={copy:async(text,el)=>{await navigator.clipboard.writeText(text);const prev=el.innerHTML;el.textContent='已复制';setTimeout(()=>el.innerHTML=prev,1200)}}
+async function api(op,d={}){
+ const res=await fetch('/action',{method:'POST',headers:{'X-Local-Key':key,'Content-Type':'application/json'},body:JSON.stringify({op,...d})})
+ const a=await res.json()
+ if(!res.ok||a.error&&!(op==='libraryExport'&&a.status==='error'))throw Error(a.error||'操作未完成')
+ return a
+}
+</script><script src="/task_eta.js"></script><script src="/shared.js"></script><script src="/shared_export.js"></script><script>
+window.sharedLibrary.open()
+</script></body></html>

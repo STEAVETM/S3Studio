@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S3 · 录中标注</title>
+<style>
+:root{color-scheme:dark;--green:#c0ff56;--dim:#aab6c8}body{margin:0;background:#11151b;color:#f2f5fa;font:14px/1.5 "Microsoft YaHei UI",sans-serif}main{margin:auto;max-width:680px;padding:14px}header,section,.row,article{display:flex;justify-content:space-between;align-items:center;gap:9px}b{color:var(--green)}small,#file,.caption{color:var(--dim);font-size:12px}#file{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:9px 0}time{font:14px Consolas,monospace}section{background:#1e252e;border-radius:8px;padding:12px 15px;flex-wrap:wrap}section b{display:block;font:700 25px Consolas,monospace}section #at{font-size:19px;color:#f1f3ff}button{border:none;border-radius:8px;padding:10px;background:var(--green);color:#111820;font-weight:700;cursor:pointer;width:100%;margin:11px 0 14px}button:disabled{background:#29313c;color:var(--dim);cursor:default}article{padding:10px 6px;border-top:1px solid #2b323f}article time{font-size:13px}article:first-child{background:#202928;border-radius:6px}#note{margin-bottom:9px}.rec{color:#ff987b}#list{margin-top:9px}.caption{text-align:right}h3{margin:0;font-size:15px}
+button,button *,header{-webkit-user-select:none;user-select:none}
+article button,#recover{width:auto;margin:0;padding:4px 7px;border-radius:5px}
+article button{background:#39272b;color:#ffc1af}
+#recover{margin-left:7px}
+:root{--green:#80bdff;--dim:#b2b3bd}
+body{background:#1c1c1f}
+section{background:#26262a;border-radius:12px}
+button:enabled:not(article button){color:white;background:#0065d7}
+button:enabled:not(article button):hover{background:#006fe4}
+button:focus-visible{outline:2px solid #7bc1ff;outline-offset:2px}
+button:enabled:active{filter:brightness(.82)}
+article:first-child{background:#233d5c}
+</style>
+<main><header><h3><b>S3</b>　录中标注</h3><small id="status">连接中</small></header>
+<div id="file"></div>
+<section><div><small>已分析至</small><b id="at">--:--</b></div><div><small>击倒</small><b id="count">0</b></div><div><small>候选</small><b id="num">0</b></div></section>
+<button id="star" disabled>☆ 录中标星</button><div id="note" class="caption"></div>
+<div class="row"><strong>最近交手</strong><small id="fps"></small></div><div id="list"></div></main>
+<script>
+const $=id=>document.getElementById(id),headers={'X-Local-Key':'__KEY__','Content-Type':'application/json'};
+const tc=t=>{let ms=Math.round(1000*t),s=Math.floor(ms/1000);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(ms%1000).padStart(3,'0')};
+let hold=0,undo=null,busy=false,lastList=''
+async function changeStar(job,id,restore=false){
+ if(busy)return
+ busy=true
+ try{
+  const res=await fetch('/action',{method:'POST',headers,body:JSON.stringify({op:restore?'restoreStar':'removeStar',job,id})})
+  if(!res.ok)throw new Error('标星状态已更新，请重试')
+  undo=restore?null:{job,id}
+  $('note').textContent=restore?'标星已恢复':'标星已删除'
+  if(undo){
+   const b=document.createElement('button');b.id='recover';b.textContent='撤销'
+   b.onclick=()=>changeStar(job,id,true);$('note').append(b)
+  }
+ }catch(e){$('note').textContent=e.message}
+ finally{hold=Date.now()+10000;busy=false}
+}
+$('list').onclick=e=>{if(e.target.dataset.star)changeStar(+e.target.dataset.job,+e.target.dataset.star)}
+async function poll(){
+ try{
+ let a=await (await fetch('/live',{headers})).json(),j=a.job,live=j?.status==='录制中';
+ $('status').textContent=live?'● 录制中':a.watch?'● 正在监控':'监控已停';$('status').className=live?'rec':'';
+ $('file').textContent=j?.name||'等待新录像';
+ $('star').disabled=!live;$('at').textContent=j?tc(j.progress):'--:--';$('num').textContent=a.groups;$('count').textContent=a.count
+ $('star').textContent='☆ 标记刚才的操作'+(a.key?'　Ctrl + Alt + F9':'');
+ if(Date.now()>hold)$('note').textContent=live?'录中初标 · 停录后校准':j?'最近文件 · '+j.status:'启动 OBS 录制后自动分析';
+ $('fps').textContent=live?'最近 25 组':'按时间倒序'
+ const html=a.clips.map(x=>'<article><div><'+(x.count>1?'b':'strong')+'>'+(x.kind==='star'?'★ 标星':x.count+' 杀')+'</'+(x.count>1?'b':'strong')+'><br><small>'+ (x.wipe?'敌方团灭':x.gaps.length?'间隔 '+x.gaps.map(g=>g.toFixed(2)).join(' / ')+' s':x.verified?'已校准':x.kind==='star'?'手动':live?'录中初标':'待复核')+'</small></div><time>'+tc(x.first)+'</time>'+(x.kind==='star'?'<button data-star="'+x.id+'" data-job="'+x.job+'" title="删除标星">删除</button>':'')+'</article>').join('')||'<p class="caption">暂无击倒或标星</p>'
+ if(html!==lastList){$('list').innerHTML=html;lastList=html}
+ }catch{$('status').textContent='选片台未连接';$('star').disabled=true}
+ setTimeout(poll,550)
+}
+$('star').onclick=async()=>{let r=await fetch('/action',{method:'POST',headers,body:JSON.stringify({op:'star'})});$('note').textContent=r.ok?'已添加标星':'当前没有录像';hold=Date.now()+2000}
+poll()
+</script></html>

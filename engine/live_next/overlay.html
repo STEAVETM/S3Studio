@@ -1,0 +1,2020 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, height=1080">
+    <title>S3 Live Overlay</title>
+    <style>
+    :root {
+      --ink: #17131f;
+      --paper: #f7f3e8;
+      --orange: #ff8a00;
+      --orange-soft: #ffb347;
+      --blue: #2a6cff;
+      --blue-soft: #7aa7ff;
+      --green: #b6ff3b;
+      --red: #ff5c7a;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    html,
+    body {
+      margin: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui,
+        "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", sans-serif;
+      color: var(--paper);
+    }
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: opacity .25s ease;
+    }
+    #hud.idle {
+      opacity: 0;
+    }
+
+    .panel {
+      background: rgba(15, 13, 22, .84);
+      border: 3px solid rgba(255,255,255,.14);
+      border-radius: 18px 26px 16px 24px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12);
+      backdrop-filter: blur(2px);
+    }
+
+    /* Top-left: K/D only. The game kill feed and respawn icon are on the
+       right side; nothing here may reach x>=560 below y=860. */
+    #score {
+      position: absolute;
+      left: 52px;
+      top: 38px;
+      display: flex;
+      gap: 10px;
+    }
+    .scorebox {
+      min-width: 150px;
+      padding: 10px 22px 12px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .scorebox b {
+      display: block;
+      font-size: 62px;
+      line-height: .95;
+      font-weight: 900;
+      letter-spacing: -.03em;
+      text-shadow: 0 4px 0 rgba(0,0,0,.35);
+    }
+    .scorebox span {
+      display: block;
+      margin-top: 2px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: .18em;
+      opacity: .85;
+    }
+    #kbox b {
+      color: var(--orange);
+    }
+    #dbox b {
+      color: var(--blue-soft);
+    }
+    #kbox::after,
+    #dbox::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 5px;
+      background: linear-gradient(90deg, var(--orange), var(--orange-soft));
+    }
+    #dbox::after {
+      background: linear-gradient(90deg, var(--blue), var(--blue-soft));
+    }
+
+    #team-status {
+      position: absolute;
+      left: 52px;
+      top: 150px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: .10em;
+      color: rgba(255,255,255,.7);
+    }
+    #team-status b {
+      font-size: 22px;
+      line-height: 1;
+      color: var(--paper);
+    }
+    #team-status .objective {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 7px;
+      padding-left: 14px;
+      border-left: 1px solid rgba(255, 255, 255, .2);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .06em;
+    }
+    #team-status .objective[hidden] {
+      display: none;
+    }
+    #objective-mode {
+      font-size: 11px;
+      letter-spacing: .14em;
+      color: rgba(255, 255, 255, .55);
+    }
+    #objective-my {
+      color: var(--green) !important;
+    }
+    #objective-enemy {
+      color: var(--orange) !important;
+    }
+    #objective-lead {
+      font-style: normal;
+      font-size: 12px;
+      color: rgba(255, 255, 255, .7);
+    }
+    #objective-lead.ahead {
+      color: var(--green);
+    }
+    #objective-lead.behind {
+      color: var(--red);
+    }
+    #alive-self {
+      color: var(--green) !important;
+    }
+    #alive-enemy {
+      color: var(--red) !important;
+    }
+    #team-status .team-kd {
+      padding-left: 14px;
+      border-left: 1px solid rgba(255,255,255,.14);
+      letter-spacing: .08em;
+    }
+    #team-status .team-kd b {
+      font-size: 18px;
+      color: var(--orange-soft);
+    }
+
+    /* Per-victim counts, left column only. */
+    #victims {
+      position: absolute;
+      left: 52px;
+      top: 200px;
+      width: 500px;
+      padding: 14px 18px 10px;
+    }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: .18em;
+      color: var(--orange-soft);
+      margin-bottom: 6px;
+    }
+    #victim-list {
+      display: flex;
+      flex-direction: column;
+    }
+    .victim-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 0;
+      border-top: 1px solid rgba(255,255,255,.08);
+      min-height: 48px;
+    }
+    .victim-row:first-child {
+      border-top: 0;
+    }
+    .victim-name {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1.2;
+      max-width: 370px;
+    }
+    .victim-meaning {
+      font-style: normal;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0;
+      color: rgba(255,255,255,.58);
+      margin-left: 3px;
+    }
+    .victim-count {
+      margin-left: auto;
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--orange);
+      letter-spacing: -.02em;
+    }
+    .victim-empty {
+      padding: 10px 0 12px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      color: rgba(255,255,255,.45);
+    }
+
+    /* Cumulative K/D timeline. Kept below the map's left-middle ally badge
+       (full-frame y 465-585) and above the bottom-left control indicator. */
+    #chart-panel {
+      position: absolute;
+      left: 30px;
+      top: 600px;
+      width: 480px;
+      padding: 12px 16px 8px;
+      background: rgba(15, 13, 22, .93);
+    }
+    .chart-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 2px;
+    }
+    .chart-title {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: .16em;
+      color: var(--orange-soft);
+    }
+    .chart-diff {
+      margin-left: auto;
+      margin-right: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(125,255,158,.35);
+      background: rgba(125,255,158,.10);
+      color: #7dff9e;
+      font-size: 15px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .02em;
+    }
+    .chart-diff.negative {
+      border-color: rgba(255,95,126,.38);
+      background: rgba(255,95,126,.12);
+      color: #ff5f7e;
+    }
+    .chart-diff.even {
+      border-color: rgba(170,182,210,.28);
+      background: rgba(170,182,210,.08);
+      color: rgba(255,255,255,.75);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      color: rgba(255,255,255,.7);
+    }
+    .legend[hidden] {
+      display: none;
+    }
+    .legend i {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: -1px;
+    }
+    .legend .k {
+      background: var(--orange);
+    }
+    .legend .d {
+      background: var(--blue-soft);
+    }
+    .legend .tk {
+      background: var(--orange-soft);
+      opacity: .65;
+    }
+    .legend .td {
+      background: var(--blue-soft);
+      opacity: .65;
+    }
+    .legend .team {
+      background: #39d8ff;
+    }
+    .legend .self {
+      background: #b9c7ff;
+    }
+    #chart {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    #multi-wrap {
+      position: absolute;
+      left: 50%;
+      top: 220px;
+      transform: translateX(-50%);
+      transform-origin: 50% 50%;
+      pointer-events: none;
+    }
+    #multi {
+      font-size: 96px;
+      font-weight: 900;
+      letter-spacing: .02em;
+      color: #fff;
+      text-shadow:
+        0 0 0 #000,
+        4px 4px 0 #000,
+        -4px 4px 0 #000,
+        4px -4px 0 #000,
+        -4px -4px 0 #000,
+        0 18px 40px rgba(0,0,0,.5);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #multi.show {
+      animation: pop 1.4s cubic-bezier(.2,.9,.2,1.3) both;
+    }
+    @keyframes pop {
+      0% {
+        opacity: 0;
+        transform: scale(.6) rotate(-4deg);
+      }
+      18% {
+        opacity: 1;
+        transform: scale(1.12) rotate(2deg);
+      }
+      32% {
+        transform: scale(1) rotate(-1deg);
+      }
+      78% {
+        opacity: 1;
+        transform: scale(1.02) rotate(0);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(.98);
+      }
+    }
+    /* Latency badge. Hidden while the pipeline keeps up; it only appears
+       when the picture we analyse is older than the game, so a stall can
+       never go unnoticed on stream. */
+    #lag {
+      position: absolute;
+      right: 36px;
+      top: 26px;
+      padding: 8px 16px;
+      border-radius: 12px;
+      background: rgba(96, 8, 20, .88);
+      border: 2px solid rgba(255, 92, 122, .9);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: .06em;
+      color: #ffdbe2;
+      opacity: 0;
+      transition: opacity .2s ease;
+      pointer-events: none;
+    }
+    #lag.show {
+      opacity: 1;
+    }
+
+    /* ---- layout customization ------------------------------------------------
+       Modules keep their CSS defaults; the layout editor stores per-module
+       offsets, scale and visibility and this file applies them as transforms.
+       `?edit=1` turns the overlay itself into a drag-and-scale canvas so the
+       user edits the real thing, not a mock. */
+    .ov-hidden {
+      display: none !important;
+    }
+    #hud .ov-module {
+      transform-origin: 0 0;
+    }
+    #hud #multi-wrap {
+      transform-origin: 50% 50%;
+    }
+    #hud.edit-mode {
+      opacity: 1;
+    }
+    #hud.edit-mode .ov-module {
+      pointer-events: auto;
+      cursor: grab;
+      outline: 3px dashed rgba(255, 255, 255, .45);
+      outline-offset: 6px;
+      touch-action: none;
+    }
+    #hud.edit-mode .ov-module:hover {
+      outline-color: rgba(255, 255, 255, .8);
+    }
+    #hud.edit-mode .ov-module.selected {
+      outline-color: var(--orange);
+      outline-style: solid;
+    }
+    #hud.edit-mode .ov-module.dragging {
+      cursor: grabbing;
+    }
+    #hud.edit-mode #multi {
+      opacity: 1;
+    }
+    #layout-editor {
+      position: fixed;
+      left: 50%;
+      top: 16px;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      max-width: min(1180px, calc(100vw - 40px));
+      padding: 10px 16px;
+      transform: translateX(-50%);
+      border: 1px solid rgba(255, 255, 255, .2);
+      border-radius: 12px;
+      background: rgba(15, 13, 22, .95);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, .5);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--paper);
+      pointer-events: auto;
+    }
+    body.layout-edit #layout-editor {
+      display: flex;
+    }
+    #layout-editor strong {
+      font-size: 14px;
+      letter-spacing: .04em;
+      color: var(--orange-soft);
+    }
+    #layout-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+    }
+    #layout-toggles label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      font-weight: 600;
+      color: rgba(255, 255, 255, .78);
+    }
+    #layout-selection {
+      color: rgba(255, 255, 255, .62);
+      font-weight: 600;
+    }
+    #layout-status {
+      min-width: 76px;
+      color: var(--green);
+      font-weight: 600;
+    }
+    #layout-editor button {
+      appearance: none;
+      padding: 5px 12px;
+      border: 1px solid rgba(255, 255, 255, .22);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, .08);
+      color: var(--paper);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    #layout-editor button:hover {
+      background: rgba(255, 255, 255, .16);
+    }
+    </style>
+  </head>
+  <body>
+    <div id="lag"></div>
+    <div id="hud" class="idle">
+      <div id="score">
+        <div class="panel scorebox"
+          id="kbox"><b id="kills">0</b><span>KILLS</span></div>
+        <div class="panel scorebox"
+          id="dbox"><b id="deaths">0</b><span>DEATHS</span></div>
+      </div>
+
+      <div id="team-status" class="panel">
+        <span>ALIVE <b id="alive-self">4</b> : <b id="alive-enemy">4</b></span>
+        <span
+          class="team-kd">TEAM K <b id="team-kills">0</b> / D <b id="team-deaths">0</b></span>
+        <span class="objective" id="objective-line" hidden>
+          <span id="objective-mode"></span>
+          <b id="objective-my">-</b><span>:</span><b id="objective-enemy">-</b>
+          <em id="objective-lead"></em>
+        </span>
+      </div>
+
+      <div id="victims" class="panel">
+        <div class="panel-title">ENEMIES</div>
+        <div id="victim-list"></div>
+      </div>
+
+      <div id="chart-panel" class="panel">
+        <div class="chart-head">
+          <span class="chart-title" id="chart-title">TEAM ADVANTAGE</span>
+          <span class="chart-diff" id="chart-diff">0</span>
+          <span class="legend" id="chart-legend-advantage">
+            <span><i class="team"></i>TEAM Δ</span>
+            <span><i class="self"></i>SELF Δ</span>
+          </span>
+          <span class="legend" id="chart-legend-classic" hidden>
+            <span><i class="k"></i>K</span>
+            <span><i class="d"></i>D</span>
+            <span><i class="tk"></i>TEAM K</span>
+            <span><i class="td"></i>TEAM D</span>
+          </span>
+        </div>
+        <canvas id="chart" width="1000" height="520"></canvas>
+      </div>
+
+      <div id="multi-wrap">
+        <div id="multi"></div>
+      </div>
+    </div>
+    <div id="layout-editor">
+      <strong id="layout-editor-title">LAYOUT</strong>
+      <div id="layout-toggles"></div>
+      <span id="layout-selection"></span>
+      <span id="layout-status"></span>
+      <button type="button" id="layout-compact">COMPACT</button>
+      <button type="button" id="layout-reset">RESET</button>
+    </div>
+    <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const victimList = $("victim-list");
+      const chart = $("chart");
+      const ctx = chart.getContext("2d");
+
+      let kills = 0;
+      let deaths = 0;
+      let aliveSelf = 4;
+      let aliveEnemy = 4;
+      let teamKills = 0;
+      let teamDeaths = 0;
+      let killTimes = [];
+      let multiTimer = null;
+      let victims = [];
+      let pendingNames = new Map();
+      let chartPoints = [];
+      let objectivePoints = [];
+      let lastChartT = 0;
+      // Fixed-HUD tactical markers on the zero-axis chart: special casts and
+      // wipeouts, replayed by the server's hydrate message after a reload.
+      let tacticalEvents = [];
+      let battleId = 0;
+      let lastMsgAt = Date.now();
+      let pipelineLag = 0;
+      let failures = 0;
+
+      // ---- per-module layout ------------------------------------------------
+      // Offsets are relative to the CSS default position, in 1920x1080 pixels.
+      // The server's `/layout.json` is the source of truth; both OBS and the
+      // GUI editor poll it, so a change reaches the stream within ~1.5 s.
+      const LAYOUT_IDS = ["score", "team", "victims", "chart", "multi"];
+      const LAYOUT_ELEMENTS = {
+        score: $("score"),
+        team: $("team-status"),
+        victims: $("victims"),
+        chart: $("chart-panel"),
+        multi: $("multi-wrap"),
+      };
+      const LAYOUT_NAMES = {
+        score: { zh: "K/D 计数", ja: "K/D", en: "K/D" },
+        team: { zh: "队伍状态", ja: "チーム状態", en: "Team" },
+        victims: { zh: "击倒列表", ja: "撃破リスト", en: "Victims" },
+        chart: { zh: "K/D 曲线", ja: "K/D 推移", en: "Timeline" },
+        multi: { zh: "连杀提示", ja: "連続撃破", en: "Multi-kill" },
+      };
+      const EDIT_TEXT = (() => {
+        const lang = (navigator.language || "en").toLowerCase();
+        if (lang.startsWith("zh")) {
+          return {
+            title: "布局编辑",
+            reset: "全部重置",
+            compact: "紧凑模式",
+            hint: "拖动模块移动 · 滚轮缩放 · 双击复位 · 方向键微调",
+            selected: "已选择：{{name}} · {{scale}}%",
+            none: "点击模块开始调整",
+            saving: "保存中…",
+            saved: "已保存",
+            local: "仅本次生效",
+          };
+        }
+        if (lang.startsWith("ja")) {
+          return {
+            title: "レイアウト編集",
+            reset: "すべてリセット",
+            compact: "コンパクト",
+            hint:
+              "ドラッグで移動 · ホイールで拡大縮小 · ダブルクリックでリセット · 矢印キーで微調整",
+            selected: "選択中：{{name}} · {{scale}}%",
+            none: "モジュールをクリックして調整",
+            saving: "保存中…",
+            saved: "保存しました",
+            local: "今回のみ有効",
+          };
+        }
+        return {
+          title: "LAYOUT",
+          reset: "RESET ALL",
+          compact: "COMPACT",
+          hint:
+            "Drag to move · wheel to scale · double-click to reset · arrows to nudge",
+          selected: "{{name}} · {{scale}}%",
+          none: "Click a module to adjust it",
+          saving: "Saving…",
+          saved: "Saved",
+          local: "This session only",
+        };
+      })();
+      // When embedded in the GUI the parent owns persistence and live data is
+      // irrelevant: behave as a local editor preview, never dial /ws.
+      const embedded = window.self !== window.top;
+      const previewMode = embedded;
+      const editMode = new URLSearchParams(location.search).get("edit") ===
+          "1" || embedded;
+      const OFFSET_LIMIT_X = 1920;
+      const OFFSET_LIMIT_Y = 1080;
+      const MIN_SCALE = 0.4;
+      const MAX_SCALE = 3;
+
+      const clamp = (value, lo, hi) => value < lo ? lo : value > hi ? hi : value;
+      const defaultModule = () => ({ x: 0, y: 0, scale: 1, visible: true });
+      const DEFAULT_POST_MATCH_LINGER_SEC = 15;
+      const MIN_POST_MATCH_LINGER_SEC = 0;
+      const MAX_POST_MATCH_LINGER_SEC = 60;
+      // Both timeline renderers ship in this file; `chartStyle` in the layout
+      // document decides which one draws. Older layout files keep the
+      // zero-axis chart they were shipped with.
+      const CHART_STYLES = ["advantage", "classic"];
+      const DEFAULT_CHART_STYLE = "advantage";
+      const normalizeChartStyle = (value) =>
+        CHART_STYLES.includes(value) ? value : DEFAULT_CHART_STYLE;
+      const normalizePostMatchLingerSec = (value) => {
+        const n = typeof value === "number" && isFinite(value)
+          ? Math.round(value)
+          : DEFAULT_POST_MATCH_LINGER_SEC;
+        return clamp(n, MIN_POST_MATCH_LINGER_SEC, MAX_POST_MATCH_LINGER_SEC);
+      };
+      const defaultLayout = () => {
+        const modules = {};
+        for (const id of LAYOUT_IDS) modules[id] = defaultModule();
+        return {
+          version: 1,
+          modules,
+          postMatchLingerSec: DEFAULT_POST_MATCH_LINGER_SEC,
+          chartStyle: DEFAULT_CHART_STYLE,
+        };
+      };
+      const normalizeModule = (input) => {
+        const raw = input && typeof input === "object" ? input : {};
+        const num = (value, fallback) =>
+          typeof value === "number" && isFinite(value) ? value : fallback;
+        return {
+          x: Math.round(clamp(num(raw.x, 0), -OFFSET_LIMIT_X, OFFSET_LIMIT_X)),
+          y: Math.round(clamp(num(raw.y, 0), -OFFSET_LIMIT_Y, OFFSET_LIMIT_Y)),
+          scale: Math.round(clamp(num(raw.scale, 1), MIN_SCALE, MAX_SCALE) * 100) /
+            100,
+          visible: raw.visible !== false,
+        };
+      };
+      const normalizeLayout = (input) => {
+        const out = defaultLayout();
+        if (input && typeof input === "object") {
+          out.postMatchLingerSec = normalizePostMatchLingerSec(
+            input.postMatchLingerSec,
+          );
+          out.chartStyle = normalizeChartStyle(input.chartStyle);
+        }
+        const modules = input && typeof input === "object" ? input.modules : null;
+        if (!modules || typeof modules !== "object") return out;
+        for (const id of LAYOUT_IDS) {
+          if (id in modules) out.modules[id] = normalizeModule(modules[id]);
+        }
+        return out;
+      };
+
+      let layout = defaultLayout();
+      let selectedId = null;
+      let editBuilt = false;
+      let saveTimer = null;
+      let dragging = false;
+      let lastLocalEditAt = 0;
+      // Edit mode may run inside a small GUI iframe. Fit the 1920x1080 stage
+      // to the viewport; OBS itself never loads ?edit=1, so this cannot change
+      // the streamed geometry.
+      let viewScale = 1;
+
+      function fitPreview() {
+        if (!editMode) return;
+        viewScale = Math.min(
+          window.innerWidth / 1920,
+          window.innerHeight / 1080,
+        );
+        if (!isFinite(viewScale) || viewScale <= 0) viewScale = 1;
+        const hud = $("hud");
+        hud.style.transformOrigin = "0 0";
+        hud.style.transform = `scale(${viewScale})`;
+        hud.style.width = "1920px";
+        hud.style.height = "1080px";
+        hud.style.right = "auto";
+        hud.style.bottom = "auto";
+      }
+
+      function applyLayout() {
+        for (const id of LAYOUT_IDS) {
+          const el = LAYOUT_ELEMENTS[id];
+          if (!el) continue;
+          const mod = layout.modules[id] || defaultModule();
+          el.classList.add("ov-module");
+          const shift = `translate(${mod.x}px, ${mod.y}px)`;
+          const scale = `scale(${mod.scale})`;
+          el.style.transform = id === "multi"
+            ? `translateX(-50%) ${shift} ${scale}`
+            : `${shift} ${scale}`;
+          el.classList.toggle("ov-hidden", !mod.visible);
+        }
+        applyChartStyle();
+        syncEditor();
+      }
+
+      // The left panel keeps both looks: the zero-axis advantage chart and the
+      // original two-scale K/D timeline. Only the head labels differ, so the
+      // switch is one class-free DOM update plus a redraw. Drags and resizes
+      // call applyLayout on every pointer move, so an unchanged style must not
+      // repaint the 900-point timeline.
+      let appliedChartStyle = null;
+      function applyChartStyle() {
+        const style = normalizeChartStyle(layout.chartStyle);
+        const panel = $("chart-panel");
+        if (panel) panel.dataset.chartStyle = style;
+        if (style === appliedChartStyle) return;
+        appliedChartStyle = style;
+        const advantage = style === "advantage";
+        const title = $("chart-title");
+        if (title) {
+          title.textContent = advantage ? "TEAM ADVANTAGE" : "K/D TIMELINE";
+        }
+        const diff = $("chart-diff");
+        if (diff) diff.hidden = !advantage;
+        const advLegend = $("chart-legend-advantage");
+        if (advLegend) advLegend.hidden = !advantage;
+        const classicLegend = $("chart-legend-classic");
+        if (classicLegend) classicLegend.hidden = advantage;
+        drawChart();
+      }
+
+      function layoutName(id) {
+        const entry = LAYOUT_NAMES[id];
+        if (!entry) return id;
+        const lang = (navigator.language || "en").toLowerCase();
+        if (lang.startsWith("zh")) return entry.zh;
+        if (lang.startsWith("ja")) return entry.ja;
+        return entry.en;
+      }
+
+      function setEditorStatus(text) {
+        const el = $("layout-status");
+        if (el) el.textContent = text;
+      }
+
+      function syncEditor() {
+        if (!editBuilt) return;
+        const toggles = $("layout-toggles");
+        if (toggles) {
+          for (const input of toggles.querySelectorAll("input[data-module]")) {
+            const mod = layout.modules[input.dataset.module];
+            if (mod) input.checked = mod.visible;
+          }
+        }
+        for (const id of LAYOUT_IDS) {
+          LAYOUT_ELEMENTS[id]?.classList.toggle("selected", id === selectedId);
+        }
+        const selection = $("layout-selection");
+        if (selection) {
+          if (!selectedId) {
+            selection.textContent = EDIT_TEXT.none;
+          } else {
+            const mod = layout.modules[selectedId];
+            selection.textContent = EDIT_TEXT.selected
+              .replace("{{name}}", layoutName(selectedId))
+              .replace("{{scale}}", String(Math.round(mod.scale * 100)));
+          }
+        }
+      }
+
+      function postLayout() {
+        if (!embedded) return;
+        window.parent?.postMessage(
+          { type: "s3si-overlay-layout", layout },
+          "*",
+        );
+      }
+
+      async function saveLayout() {
+        saveTimer = null;
+        if (previewMode) return;
+        try {
+          const res = await fetch("/layout.json", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(layout),
+          });
+          if (!res.ok) throw new Error(String(res.status));
+          layout = normalizeLayout(await res.json());
+          applyLayout();
+          setEditorStatus(EDIT_TEXT.saved);
+          window.parent?.postMessage(
+            { type: "s3si-overlay-layout", layout },
+            "*",
+          );
+        } catch {
+          setEditorStatus(EDIT_TEXT.local);
+        }
+      }
+
+      function scheduleSave(delay = 350) {
+        if (!editMode) return;
+        lastLocalEditAt = Date.now();
+        // The GUI preview hands edits to the parent, which persists them
+        // through Go so no server process is required.
+        if (previewMode) {
+          postLayout();
+          return;
+        }
+        setEditorStatus(EDIT_TEXT.saving);
+        if (saveTimer != null) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveLayout, delay);
+      }
+
+      async function loadLayout() {
+        if (previewMode) return;
+        try {
+          const res = await fetch("/layout.json", { cache: "no-store" });
+          if (!res.ok) return;
+          layout = normalizeLayout(await res.json());
+          applyLayout();
+        } catch {
+          // The overlay still works with defaults when the endpoint is absent
+          // (for example a static file server).
+        }
+      }
+
+      function resetModule(id) {
+        layout.modules[id] = defaultModule();
+        applyLayout();
+        scheduleSave(0);
+      }
+
+      function selectModule(id) {
+        selectedId = id;
+        syncEditor();
+      }
+
+      function beginDrag(event, id) {
+        const el = LAYOUT_ELEMENTS[id];
+        const mod = layout.modules[id];
+        if (!el || !mod) return;
+        event.preventDefault();
+        event.stopPropagation();
+        selectModule(id);
+        dragging = true;
+        el.classList.add("dragging");
+        try {
+          el.setPointerCapture?.(event.pointerId);
+        } catch {
+          // Synthetic pointer events (tests) have no active pointer to capture.
+        }
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const baseX = mod.x;
+        const baseY = mod.y;
+        const move = (ev) => {
+          // Divide by the preview scale so one screen pixel always drags one
+          // on-screen pixel, even in the compact GUI iframe.
+          mod.x = Math.round(
+            clamp(
+              baseX + (ev.clientX - startX) / viewScale,
+              -OFFSET_LIMIT_X,
+              OFFSET_LIMIT_X,
+            ),
+          );
+          mod.y = Math.round(
+            clamp(
+              baseY + (ev.clientY - startY) / viewScale,
+              -OFFSET_LIMIT_Y,
+              OFFSET_LIMIT_Y,
+            ),
+          );
+          applyLayout();
+          scheduleSave();
+        };
+        const end = () => {
+          dragging = false;
+          el.classList.remove("dragging");
+          el.removeEventListener("pointermove", move);
+          el.removeEventListener("pointerup", end);
+          el.removeEventListener("pointercancel", end);
+          scheduleSave(0);
+        };
+        el.addEventListener("pointermove", move);
+        el.addEventListener("pointerup", end);
+        el.addEventListener("pointercancel", end);
+      }
+
+      function buildEditor() {
+        if (!editMode || editBuilt) return;
+        editBuilt = true;
+        // The embedded GUI card renders the controls on its own surface; the
+        // preview canvas must contain only the overlay modules.
+        if (!embedded) document.body.classList.add("layout-edit");
+        $("hud").classList.add("edit-mode");
+        fitPreview();
+        window.addEventListener("resize", fitPreview);
+        if (embedded) {
+          window.addEventListener("message", (event) => {
+            if (event.source !== window.parent) return;
+            const data = event.data;
+            if (!data || data.type !== "s3si-layout-set") return;
+            layout = normalizeLayout(data.layout);
+            applyLayout();
+          });
+        }
+        const title = $("layout-editor-title");
+        if (title) title.textContent = EDIT_TEXT.title;
+        const reset = $("layout-reset");
+        if (reset) {
+          reset.textContent = EDIT_TEXT.reset;
+          reset.addEventListener("click", () => {
+            layout = defaultLayout();
+            selectedId = null;
+            applyLayout();
+            scheduleSave(0);
+          });
+        }
+        const compact = $("layout-compact");
+        if (compact) {
+          compact.textContent = EDIT_TEXT.compact;
+          compact.addEventListener("click", () => {
+            // One click for streamers who only want the counters and enemy
+            // list: drop the timeline and shrink the remaining panels. Keep
+            // the post-match linger preference; it is behavior, not layout.
+            const lingerSec = layout.postMatchLingerSec;
+            const chartStyle = layout.chartStyle;
+            layout = defaultLayout();
+            layout.postMatchLingerSec = lingerSec;
+            layout.chartStyle = chartStyle;
+            layout.modules.chart.visible = false;
+            layout.modules.score.scale = 0.9;
+            layout.modules.team.scale = 0.9;
+            layout.modules.victims.scale = 0.85;
+            selectedId = null;
+            applyLayout();
+            scheduleSave(0);
+          });
+        }
+        const toggles = $("layout-toggles");
+        if (toggles) {
+          for (const id of LAYOUT_IDS) {
+            const label = document.createElement("label");
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.dataset.module = id;
+            input.checked = layout.modules[id].visible;
+            input.addEventListener("change", () => {
+              layout.modules[id].visible = input.checked;
+              applyLayout();
+              scheduleSave(0);
+            });
+            label.append(input, document.createTextNode(layoutName(id)));
+            toggles.append(label);
+          }
+        }
+        for (const id of LAYOUT_IDS) {
+          const el = LAYOUT_ELEMENTS[id];
+          if (!el) continue;
+          el.classList.add("ov-module");
+          el.addEventListener("pointerdown", (event) => {
+            if (event.button === 0) beginDrag(event, id);
+          });
+          el.addEventListener("wheel", (event) => {
+            event.preventDefault();
+            const mod = layout.modules[id];
+            mod.scale = Math.round(
+              clamp(
+                mod.scale * (event.deltaY < 0 ? 1.06 : 0.94),
+                MIN_SCALE,
+                MAX_SCALE,
+              ) * 100,
+            ) / 100;
+            selectModule(id);
+            applyLayout();
+            scheduleSave();
+          }, { passive: false });
+          el.addEventListener("dblclick", (event) => {
+            event.preventDefault();
+            resetModule(id);
+          });
+        }
+        if (!$("multi").textContent) $("multi").textContent = "DOUBLE KILL";
+        window.addEventListener("keydown", (event) => {
+          if (!selectedId || event.target instanceof HTMLInputElement) return;
+          const mod = layout.modules[selectedId];
+          const step = event.shiftKey ? 10 : 2;
+          let handled = true;
+          switch (event.key) {
+            case "ArrowLeft":
+              mod.x = clamp(mod.x - step, -OFFSET_LIMIT_X, OFFSET_LIMIT_X);
+              break;
+            case "ArrowRight":
+              mod.x = clamp(mod.x + step, -OFFSET_LIMIT_X, OFFSET_LIMIT_X);
+              break;
+            case "ArrowUp":
+              mod.y = clamp(mod.y - step, -OFFSET_LIMIT_Y, OFFSET_LIMIT_Y);
+              break;
+            case "ArrowDown":
+              mod.y = clamp(mod.y + step, -OFFSET_LIMIT_Y, OFFSET_LIMIT_Y);
+              break;
+            case "+":
+            case "=":
+              mod.scale = clamp(
+                Math.round((mod.scale + 0.05) * 100) / 100,
+                MIN_SCALE,
+                MAX_SCALE,
+              );
+              break;
+            case "-":
+              mod.scale = clamp(
+                Math.round((mod.scale - 0.05) * 100) / 100,
+                MIN_SCALE,
+                MAX_SCALE,
+              );
+              break;
+            case "r":
+            case "R":
+              resetModule(selectedId);
+              return;
+            default:
+              handled = false;
+          }
+          if (!handled) return;
+          event.preventDefault();
+          applyLayout();
+          scheduleSave();
+        });
+        const hint = document.createElement("span");
+        hint.id = "layout-hint";
+        hint.style.cssText = "color:rgba(255,255,255,.45);font-weight:500";
+        hint.textContent = EDIT_TEXT.hint;
+        $("layout-editor")?.append(hint);
+        syncEditor();
+      }
+
+      function setCounts(k, d) {
+        kills = Number(k) || 0;
+        deaths = Number(d) || 0;
+        $("kills").textContent = kills;
+        $("deaths").textContent = deaths;
+      }
+
+      function setVisible(visible) {
+        $("hud").classList.toggle("idle", !visible);
+      }
+
+      const OBJECTIVE_MODE_LABELS = (() => {
+        const lang = (navigator.language || "en").toLowerCase();
+        if (lang.startsWith("zh")) {
+          return {
+            zones: "真格区域",
+            tower: "真格塔楼",
+            rainmaker: "真格鱼虎",
+            clam: "真格蛤蜊",
+            unknown: "真格",
+          };
+        }
+        if (lang.startsWith("ja")) {
+          return {
+            zones: "ガチエリア",
+            tower: "ガチヤグラ",
+            rainmaker: "ガチホコ",
+            clam: "ガチアサリ",
+            unknown: "ガチ",
+          };
+        }
+        return {
+          zones: "SPLAT ZONES",
+          tower: "TOWER CONTROL",
+          rainmaker: "RAINMAKER",
+          clam: "CLAM BLITZ",
+          unknown: "RANKED",
+        };
+      })();
+
+      function setObjective(objective) {
+        const line = $("objective-line");
+        if (!objective) {
+          line.hidden = true;
+          return;
+        }
+        const my = Number(objective.myRemaining);
+        const enemy = Number(objective.enemyRemaining);
+        if (!isFinite(my) || !isFinite(enemy)) {
+          line.hidden = true;
+          return;
+        }
+        const lead = Number.isFinite(Number(objective.myLead))
+          ? Number(objective.myLead)
+          : enemy - my;
+        line.hidden = false;
+        $("objective-mode").textContent = OBJECTIVE_MODE_LABELS[objective.mode] ||
+          OBJECTIVE_MODE_LABELS.unknown;
+        $("objective-my").textContent = String(my);
+        $("objective-enemy").textContent = String(enemy);
+        const leadEl = $("objective-lead");
+        leadEl.textContent = `${lead > 0 ? "+" : ""}${lead}`;
+        leadEl.classList.toggle("ahead", lead > 0);
+        leadEl.classList.toggle("behind", lead < 0);
+      }
+
+      function setTeam(msg) {
+        if (typeof msg.alive_self === "number") aliveSelf = msg.alive_self;
+        if (typeof msg.alive_enemy === "number") aliveEnemy = msg.alive_enemy;
+        if (typeof msg.team_kills === "number") teamKills = msg.team_kills;
+        if (typeof msg.team_deaths === "number") teamDeaths = msg.team_deaths;
+        $("alive-self").textContent = aliveSelf;
+        $("alive-enemy").textContent = aliveEnemy;
+        $("team-kills").textContent = teamKills;
+        $("team-deaths").textContent = teamDeaths;
+        // Only a `state` message carries the field; events leave it alone.
+        if (msg.objective !== undefined) setObjective(msg.objective);
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c]);
+      }
+
+      // ---- victim rows ------------------------------------------------------
+      // The server assigns one identity per player, so OCR spellings of the
+      // same name never split into separate rows.  Until the vision model
+      // answers, the row shows the OCR reading; the late name event replaces
+      // it for every kill of that identity.
+
+      function addVictim(candidate) {
+        const pending = candidate.clusterId != null
+          ? pendingNames.get(candidate.clusterId)
+          : null;
+        if (pending && candidate.clusterId != null) {
+          pendingNames.delete(candidate.clusterId);
+        }
+        victims.push({
+          text: pending?.name || candidate.text || null,
+          meaning: pending?.meaning || candidate.meaning || null,
+          clusterId: candidate.clusterId != null ? candidate.clusterId : null,
+          count: 1,
+        });
+        mergeVictims();
+        victims.sort((a, b) => b.count - a.count);
+        victims = victims.slice(0, 4);
+        renderVictims();
+      }
+
+      function mergeVictims() {
+        const byKey = new Map();
+        const merged = [];
+        for (const v of victims) {
+          const key = v.clusterId != null
+            ? `id:${v.clusterId}`
+            : v.text
+            ? `text:${v.text}`
+            : null;
+          if (key == null) {
+            merged.push(v);
+            continue;
+          }
+          const existing = byKey.get(key);
+          if (existing) {
+            existing.count += v.count;
+            if (!existing.meaning && v.meaning) existing.meaning = v.meaning;
+            if (!existing.text && v.text) existing.text = v.text;
+          } else {
+            byKey.set(key, v);
+            merged.push(v);
+          }
+        }
+        victims = merged;
+      }
+
+      function applyName(id, name, meaning, merged) {
+        const ids = new Set([id, ...(Array.isArray(merged) ? merged : [])]);
+        let hit = false;
+        for (const v of victims) {
+          if (ids.has(v.clusterId)) {
+            v.clusterId = id;
+            v.text = name;
+            v.meaning = meaning || null;
+            hit = true;
+          }
+        }
+        for (const old of ids) {
+          if (old !== id) pendingNames.delete(old);
+        }
+        if (!hit) {
+          pendingNames.set(id, { name, meaning: meaning || null });
+          return;
+        }
+        mergeVictims();
+        victims.sort((a, b) => b.count - a.count);
+        victims = victims.slice(0, 4);
+        renderVictims();
+      }
+
+      function renderVictims() {
+        if (victims.length === 0) {
+          victimList.innerHTML =
+            '<div class="victim-empty">WAITING FOR SPLATS</div>';
+          return;
+        }
+        victimList.innerHTML = victims.map((v) => {
+          const meaning = v.meaning
+            ? `<em class="victim-meaning">（${escapeHtml(v.meaning)}）</em>`
+            : "";
+          const name = v.text
+            ? `<span class="victim-name">${escapeHtml(v.text)}${meaning}</span>`
+            : `<span class="victim-name">ENEMY${meaning}</span>`;
+          return `<div class="victim-row">${name}<span class="victim-count">x${v.count}</span></div>`;
+        }).join("");
+      }
+
+      function addKillVictim(ev) {
+        // A nameless kill (the feed card's OCR never resolved a victim) still
+        // counts in K; it must not add an "ENEMY" row to the list.
+        if (!ev.victim && (ev.victim_id == null || ev.victim_id < 0)) return;
+        addVictim({
+          text: ev.victim || null,
+          meaning: ev.victim_meaning || ev.meaning || null,
+          clusterId: ev.victim_id != null ? ev.victim_id : null,
+        });
+      }
+
+      // ---- cumulative K/D chart ---------------------------------------------
+      function formatTime(sec) {
+        const s = Math.max(0, Math.round(sec));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      }
+
+      function addChartPoint(t, k, d, tk = teamKills, td = teamDeaths) {
+        if (typeof t !== "number" || !isFinite(t)) return;
+        if (t < lastChartT - 2) {
+          chartPoints = [];
+          lastChartT = 0;
+        }
+        // Kill/death events carry the time the ribbon appeared, which can be
+        // older than the last state broadcast. Draw them at "now" so the line
+        // never travels backwards.
+        if (t < lastChartT) t = lastChartT;
+        // Always anchor the timeline at the battle start, even if the first
+        // state/event arrives a few seconds in.
+        if (chartPoints.length === 0 && t > 0.5) {
+          chartPoints.push({ t: 0, k: 0, d: 0, tk: 0, td: 0 });
+        }
+        lastChartT = Math.max(lastChartT, t);
+        const last = chartPoints[chartPoints.length - 1];
+        if (
+          last && Math.abs(last.t - t) < 0.01 &&
+          last.k === k && last.d === d && last.tk === tk && last.td === td
+        ) return;
+        chartPoints.push({ t, k, d, tk, td });
+        if (chartPoints.length > 900) chartPoints.shift();
+        drawChart();
+      }
+
+      function chartRoundRect(x, y, w, h, r) {
+        const radius = Math.min(r, h / 2, w / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      // Tactical markers: a wipeout is a full-height event (the momentum chart
+      // usually turns right there), so it gets a thin line plus a small flag.
+      // A special cast is a frequent, local event, so it is a tiny top-edge
+      // tick that never crosses the plots' curves.
+      function rememberTactical(ev) {
+        if (!ev || typeof ev.battle_t !== "number") return;
+        if (
+          ev.event !== "special_used" && ev.event !== "wipeout" &&
+          ev.event !== "death_with_special"
+        ) return;
+        tacticalEvents.push({
+          event: ev.event,
+          t: Math.max(0, ev.battle_t),
+          side: ev.side === "enemy" ? "enemy" : "self",
+          slot: typeof ev.slot === "number" ? ev.slot : null,
+        });
+        tacticalEvents.sort((a, b) => a.t - b.t);
+        if (tacticalEvents.length > 120) tacticalEvents.shift();
+        drawChart();
+      }
+
+      function drawChartMarkers(X, padT, padL, plotW, plotH) {
+        if (!tacticalEvents.length) return;
+        const left = padL;
+        const right = padL + plotW;
+        const SELF = "#39d8ff";
+        const ENEMY = "#ff5f7e";
+        const GOOD = "#7dff9e";
+        const BAD = "#ff5f7e";
+        const top = padT;
+        const bottom = padT + plotH;
+        ctx.save();
+        for (const ev of tacticalEvents) {
+          const x = X(ev.t);
+          if (x < left - 1 || x > right + 1) continue;
+          if (ev.event === "wipeout") {
+            const color = ev.side === "enemy" ? GOOD : BAD;
+            ctx.globalAlpha = 0.28;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(x, top);
+            ctx.lineTo(x, bottom);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Flag on the bassline so it never hides the trend curve.
+            const label = ev.side === "enemy" ? "WIPE" : "WIPED";
+            ctx.globalAlpha = 0.9;
+            ctx.font = "900 20px 'Segoe UI', sans-serif";
+            const textW = ctx.measureText(label).width;
+            const bw = textW + 16;
+            const bh = 26;
+            ctx.fillStyle = color;
+            chartRoundRect(
+              Math.max(left, Math.min(right - bw, x - bw / 2)),
+              bottom - bh - 4,
+              bw,
+              bh,
+              7,
+            );
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "#07131f";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(
+              label,
+              Math.max(left + bw / 2, Math.min(right - bw / 2, x)),
+              bottom - bh / 2 - 4 + 1,
+            );
+          } else if (ev.event === "special_used") {
+            const color = ev.side === "enemy" ? ENEMY : SELF;
+            ctx.globalAlpha = 0.85;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x, top + 3);
+            ctx.lineTo(x + 5, top + 11);
+            ctx.lineTo(x, top + 19);
+            ctx.lineTo(x - 5, top + 11);
+            ctx.closePath();
+            ctx.fill();
+            ctx.globalAlpha = 0.35;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, top + 19);
+            ctx.lineTo(x, top + 26);
+            ctx.stroke();
+          } else {
+            // A kill on a player who was holding a full special: a hollow ring
+            // at the top edge, coloured by side, so it is distinguishable from
+            // a cast without adding text.
+            const color = ev.side === "enemy" ? ENEMY : SELF;
+            ctx.globalAlpha = 0.7;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, top + 11, 6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+      }
+
+      // Zero-axis momentum chart: team kill diff (Team K - Team D) as a
+      // signed area, with the personal net (K - D) as a thin auxiliary line.
+      // Positive area is our colour, negative is the enemy warning colour.
+      function drawAdvantageChart() {
+        const W = chart.width;
+        const H = chart.height;
+        const padL = 96;
+        const padR = 96;
+        const padT = 38;
+        const padB = 76;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const diffEl = document.getElementById("chart-diff");
+        ctx.clearRect(0, 0, W, H);
+
+        if (chartPoints.length === 0) {
+          ctx.fillStyle = "rgba(255,255,255,.42)";
+          ctx.font = "700 30px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("WAITING FOR BATTLE", W / 2, H / 2);
+          if (diffEl) {
+            diffEl.textContent = "0";
+            diffEl.className = "chart-diff even";
+          }
+          return;
+        }
+
+        const team = (p) => (p.tk ?? 0) - (p.td ?? 0);
+        const personal = (p) => p.k - p.d;
+        const xMax = lastChartT > 180
+          ? Math.ceil((lastChartT + 10) / 60) * 60
+          : Math.max(60, Math.ceil((lastChartT + 10) / 30) * 30);
+        const maxAbs = Math.max(
+          4,
+          Math.ceil(
+            Math.max(
+              ...chartPoints.map((p) => Math.abs(team(p))),
+              ...chartPoints.map((p) => Math.abs(personal(p))),
+            ) / 2,
+          ) * 2,
+        );
+        const zeroY = padT + plotH / 2;
+        const X = (t) => padL + (t / xMax) * plotW;
+        const Y = (v) => zeroY - (v / maxAbs) * (plotH / 2);
+
+        // Symmetric ticks and a bright dashed zero baseline.
+        ctx.lineWidth = 1;
+        ctx.font = "700 30px 'Segoe UI', sans-serif";
+        ctx.textBaseline = "middle";
+        for (let i = -2; i <= 2; i++) {
+          const value = (maxAbs * i) / 2;
+          const y = Y(value);
+          ctx.strokeStyle = i === 0
+            ? "rgba(255,255,255,.42)"
+            : "rgba(255,255,255,.10)";
+          ctx.setLineDash(i === 0 ? [10, 8] : []);
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(padL + plotW, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = i === 0
+            ? "rgba(255,255,255,.82)"
+            : "rgba(255,255,255,.55)";
+          ctx.textAlign = "left";
+          ctx.fillText(
+            `${value > 0 ? "+" : ""}${value}`,
+            8,
+            y,
+          );
+        }
+
+        const xStep = xMax <= 180 ? 30 : 60;
+        ctx.font = "600 26px 'Segoe UI', sans-serif";
+        for (let t = 0; t <= xMax; t += xStep) {
+          const x = X(t);
+          ctx.strokeStyle = "rgba(255,255,255,.08)";
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + plotH);
+          ctx.stroke();
+          if (t % 60 === 0 || xStep === 30) {
+            ctx.fillStyle = "rgba(255,255,255,.55)";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            ctx.fillText(formatTime(t), x, padT + plotH + 30);
+          }
+        }
+        ctx.textBaseline = "middle";
+
+        // Signed area, clipped above/below the zero axis so the fill colour
+        // switches exactly where the line crosses zero.
+        const area = new Path2D();
+        chartPoints.forEach((p, i) => {
+          const x = X(p.t);
+          const y = Y(team(p));
+          if (i === 0) area.moveTo(x, y);
+          else area.lineTo(x, y);
+        });
+        area.lineTo(X(chartPoints[chartPoints.length - 1].t), zeroY);
+        area.lineTo(X(chartPoints[0].t), zeroY);
+        area.closePath();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, padT, W, zeroY - padT);
+        ctx.clip();
+        const posGrad = ctx.createLinearGradient(0, zeroY, 0, padT);
+        posGrad.addColorStop(0, "rgba(125,255,158,.03)");
+        posGrad.addColorStop(0.55, "rgba(57,216,255,.22)");
+        posGrad.addColorStop(1, "rgba(57,216,255,.46)");
+        ctx.fillStyle = posGrad;
+        ctx.fill(area);
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, zeroY, W, padT + plotH - zeroY);
+        ctx.clip();
+        const negGrad = ctx.createLinearGradient(0, zeroY, 0, padT + plotH);
+        negGrad.addColorStop(0, "rgba(255,95,126,.03)");
+        negGrad.addColorStop(1, "rgba(255,46,136,.44)");
+        ctx.fillStyle = negGrad;
+        ctx.fill(area);
+        ctx.restore();
+
+        const signedLine = (valueOf, width) => {
+          const paint = (clipTop) => {
+            ctx.save();
+            ctx.beginPath();
+            if (clipTop) ctx.rect(0, padT, W, zeroY - padT);
+            else ctx.rect(0, zeroY, W, padT + plotH - zeroY);
+            ctx.clip();
+            ctx.beginPath();
+            chartPoints.forEach((p, i) => {
+              const x = X(p.t);
+              const y = Y(valueOf(p));
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = clipTop ? "#7dff9e" : "#ff5f7e";
+            ctx.lineWidth = width;
+            ctx.lineJoin = "round";
+            ctx.lineCap = "round";
+            ctx.shadowColor = clipTop
+              ? "rgba(125,255,158,.55)"
+              : "rgba(255,95,126,.55)";
+            ctx.shadowBlur = 12;
+            ctx.stroke();
+            ctx.restore();
+          };
+          paint(true);
+          paint(false);
+        };
+        signedLine(team, 6);
+
+        // Thin personal net line on top, so it stays legible over the area.
+        ctx.save();
+        ctx.beginPath();
+        chartPoints.forEach((p, i) => {
+          const x = X(p.t);
+          const y = Y(personal(p));
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = "#b9c7ff";
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.9;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        ctx.restore();
+
+        // Tactical markers sit above the fills so their flags stay readable,
+        // but below the end badge.
+        drawChartMarkers(X, padT, padL, plotW, plotH);
+
+        const last = chartPoints[chartPoints.length - 1];
+        const diff = team(last);
+        const endX = X(last.t);
+        const endY = Y(diff);
+        ctx.fillStyle = diff >= 0 ? "#7dff9e" : "#ff5f7e";
+        ctx.beginPath();
+        ctx.arc(endX, endY, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        const badgeText = `${diff > 0 ? "+" : ""}${diff}`;
+        ctx.font = "900 32px 'Segoe UI', sans-serif";
+        const badgeW = Math.max(64, ctx.measureText(badgeText).width + 34);
+        const badgeH = 46;
+        let bx = endX + 16;
+        if (bx + badgeW > W - 6) bx = endX - badgeW - 16;
+        bx = Math.max(6, Math.min(W - badgeW - 6, bx));
+        const by = Math.max(
+          padT + 2,
+          Math.min(padT + plotH - badgeH - 2, endY - badgeH / 2),
+        );
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = diff >= 0 ? "#7dff9e" : "#ff5f7e";
+        chartRoundRect(bx, by, badgeW, badgeH, 12);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = diff >= 0 ? "#7dff9e" : "#ff5f7e";
+        ctx.lineWidth = 1.5;
+        chartRoundRect(bx, by, badgeW, badgeH, 12);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = diff >= 0 ? "#7dff9e" : "#ff5f7e";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeText, bx + badgeW / 2, by + badgeH / 2 + 1);
+        ctx.restore();
+
+        if (diffEl) {
+          diffEl.textContent = badgeText;
+          diffEl.className = diff > 0
+            ? "chart-diff"
+            : diff < 0
+            ? "chart-diff negative"
+            : "chart-diff even";
+        }
+      }
+
+      // Original two-scale K/D timeline: personal K/D on the left axis, team
+      // K/D on the right axis, kept verbatim so every streamer can go back to
+      // the look they streamed before the zero-axis chart landed.
+      function drawClassicChart() {
+        const W = chart.width;
+        const H = chart.height;
+        const padL = 62;
+        const padR = 62;
+        const padT = 18;
+        const padB = 46;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        ctx.clearRect(0, 0, W, H);
+        // Never mutate the shared timeline: switching styles must not change
+        // the data the other renderer draws. An empty battle starts at 0:00.
+        const points = chartPoints.length
+          ? chartPoints
+          : [{ t: 0, k: 0, d: 0, tk: 0, td: 0 }];
+
+        const xMax = lastChartT > 180
+          ? Math.ceil((lastChartT + 10) / 60) * 60
+          : Math.max(60, Math.ceil((lastChartT + 10) / 30) * 30);
+        // Two independent scales: personal K/D on the left, team K/D on the
+        // right. Team totals dwarf personal counts, so one shared axis would
+        // flatten the personal lines.
+        const personalMax = Math.max(
+          4,
+          ...points.map((p) => Math.max(p.k, p.d)),
+        );
+        const teamMax = Math.max(
+          4,
+          ...points.map((p) => Math.max(p.tk ?? 0, p.td ?? 0)),
+        );
+        const yMaxP = Math.ceil(personalMax / 2) * 2;
+        const yMaxT = Math.ceil(teamMax / 2) * 2;
+
+        const X = (t) => padL + (t / xMax) * plotW;
+        const Yp = (v) => padT + plotH - (v / yMaxP) * plotH;
+        const Yt = (v) => padT + plotH - (v / yMaxT) * plotH;
+
+        ctx.lineWidth = 1;
+        ctx.font = "600 20px 'Segoe UI', sans-serif";
+        ctx.textBaseline = "middle";
+
+        // Grid + time labels.
+        const xStep = xMax <= 180 ? 30 : 60;
+        for (let t = 0; t <= xMax; t += xStep) {
+          const x = X(t);
+          ctx.strokeStyle = "rgba(255,255,255,.10)";
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, padT + plotH);
+          ctx.stroke();
+          if (t % 60 === 0 || xStep === 30) {
+            ctx.fillStyle = "rgba(255,255,255,.55)";
+            ctx.textAlign = "center";
+            ctx.fillText(formatTime(t), x, H - 20);
+          }
+        }
+
+        // A few unlabelled horizontal guides; only the two scale maxima are
+        // printed, one on each side.
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (plotH * i) / 4;
+          ctx.strokeStyle = "rgba(255,255,255,.08)";
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(padL + plotW, y);
+          ctx.stroke();
+        }
+        ctx.font = "700 18px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "rgba(255,255,255,.72)";
+        ctx.textAlign = "left";
+        ctx.fillText(String(yMaxP), 10, padT + 8);
+        ctx.textAlign = "right";
+        ctx.fillText(String(yMaxT), W - 10, padT + 8);
+        ctx.font = "700 11px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "rgba(255,255,255,.42)";
+        ctx.textAlign = "left";
+        ctx.fillText("SELF", 10, padT + 26);
+        ctx.textAlign = "right";
+        ctx.fillText("TEAM", W - 10, padT + 26);
+
+        const line = (
+          key,
+          color,
+          dash = false,
+          width = 5,
+          alpha = 1,
+          scale = Yp,
+        ) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          ctx.globalAlpha = alpha;
+          ctx.setLineDash(dash ? [12, 9] : []);
+          ctx.shadowColor = color;
+          ctx.shadowBlur = dash ? 0 : 10;
+          ctx.beginPath();
+          points.forEach((p, i) => {
+            const x = X(p.t);
+            const y = scale(p[key] ?? 0);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          ctx.shadowBlur = 0;
+        };
+        line("tk", "#ffb347", true, 3, .8, Yt);
+        line("td", "#7aa7ff", true, 3, .8, Yt);
+        line("k", "#ff8a00");
+        line("d", "#7aa7ff");
+
+        // Event dots, only where the count changed.
+        let prevK = -1;
+        let prevD = -1;
+        for (const p of points) {
+          if (p.k !== prevK) {
+            ctx.fillStyle = "#ff8a00";
+            ctx.beginPath();
+            ctx.arc(X(p.t), Yp(p.k), 4, 0, Math.PI * 2);
+            ctx.fill();
+            prevK = p.k;
+          }
+          if (p.d !== prevD) {
+            ctx.fillStyle = "#7aa7ff";
+            ctx.beginPath();
+            ctx.arc(X(p.t), Yp(p.d), 4, 0, Math.PI * 2);
+            ctx.fill();
+            prevD = p.d;
+          }
+        }
+      }
+
+      /** Dispatch on the persisted layout: the streamer owns the look. */
+      function drawChart() {
+        if (normalizeChartStyle(layout.chartStyle) === "classic") {
+          drawClassicChart();
+          return;
+        }
+        drawAdvantageChart();
+      }
+
+      // ---- multi-kill banner -------------------------------------------------
+      function chainKill() {
+        const now = performance.now();
+        killTimes = killTimes.filter((t) => now - t < 6000);
+        killTimes.push(now);
+        const n = killTimes.length;
+        if (n >= 2) {
+          showMulti(n >= 4 ? "QUAD KILL" : n === 3 ? "TRIPLE KILL" : "DOUBLE KILL");
+        }
+      }
+
+      function showMulti(text) {
+        const el = $("multi");
+        el.textContent = text;
+        el.classList.remove("show");
+        void el.offsetWidth;
+        el.classList.add("show");
+        clearTimeout(multiTimer);
+        multiTimer = setTimeout(() => el.classList.remove("show"), 1500);
+      }
+
+      function resetOverlay() {
+        setCounts(0, 0);
+        setTeam({
+          alive_self: 4,
+          alive_enemy: 4,
+          team_kills: 0,
+          team_deaths: 0,
+        });
+        setObjective(null);
+        victims = [];
+        pendingNames = new Map();
+        chartPoints = [];
+        objectivePoints = [];
+        lastChartT = 0;
+        tacticalEvents = [];
+        killTimes = [];
+        renderVictims();
+        drawChart();
+      }
+
+      function connect() {
+        const proto = location.protocol === "https:" ? "wss" : "ws";
+        const ws = new WebSocket(`${proto}://${location.host}/ws`);
+        ws.onmessage = (e) => {
+          lastMsgAt = Date.now();
+          let msg;
+          try {
+            msg = JSON.parse(e.data);
+          } catch {
+            return;
+          }
+          if (msg.type === "reset") {
+            resetOverlay();
+            return;
+          }
+          if (msg.type === "name") {
+            if (msg.id && msg.victim) {
+              applyName(
+                msg.id,
+                msg.victim,
+                msg.meaning || null,
+                msg.merged || [],
+              );
+            }
+            return;
+          }
+          if (msg.type === "hydrate") {
+            // A Browser Source opened/reloaded mid-battle receives the full
+            // accumulated victims + chart immediately instead of waiting for
+            // the next kill.
+            if (typeof msg.battle_id === "number") battleId = msg.battle_id;
+            const list = Array.isArray(msg.victims) ? msg.victims : [];
+            victims = list.map((v) => ({
+              text: v.name || v.victim || null,
+              meaning: v.meaning || null,
+              clusterId: v.id != null ? v.id : null,
+              count: Number(v.count) || 0,
+            }));
+            mergeVictims();
+            victims.sort((a, b) => b.count - a.count);
+            victims = victims.slice(0, 4);
+            const points = Array.isArray(msg.chartPoints) ? msg.chartPoints : [];
+            chartPoints = points.map((p) => ({
+              t: Number(p.t) || 0,
+              k: Number(p.k) || 0,
+              d: Number(p.d) || 0,
+              tk: Number(p.tk) || 0,
+              td: Number(p.td) || 0,
+            })).slice(-900);
+            const objPoints = Array.isArray(msg.objectivePoints)
+              ? msg.objectivePoints
+              : [];
+            objectivePoints = objPoints.map((p) => ({
+              t: Number(p.t) || 0,
+              myRemaining: Number(p.myRemaining) || 0,
+              enemyRemaining: Number(p.enemyRemaining) || 0,
+              myLead: Number(p.myLead) || 0,
+            })).slice(-900);
+            lastChartT = chartPoints.length
+              ? chartPoints[chartPoints.length - 1].t
+              : 0;
+            tacticalEvents = (Array.isArray(msg.events) ? msg.events : [])
+              .filter((ev) =>
+                ev && typeof ev.battle_t === "number" &&
+                (ev.event === "special_used" || ev.event === "wipeout" ||
+                  ev.event === "death_with_special")
+              )
+              .map((ev) => ({
+                event: ev.event,
+                t: Math.max(0, Number(ev.battle_t) || 0),
+                side: ev.side === "enemy" ? "enemy" : "self",
+                slot: typeof ev.slot === "number" ? ev.slot : null,
+              }));
+            renderVictims();
+            drawChart();
+            return;
+          }
+          if (msg.type === "state") {
+            const live = msg.live === true;
+            pipelineLag = Number(msg.lag_ms) || 0;
+            setVisible(!live || msg.active === true);
+            // The analyzer increments battle_id when a battle starts. That is
+            // the authoritative reset signal, not a 0/0 count heuristic.
+            if (typeof msg.battle_id === "number" && msg.battle_id !== battleId) {
+              battleId = msg.battle_id;
+              resetOverlay();
+            }
+            setCounts(msg.kills, msg.deaths);
+            setTeam(msg);
+            if (msg.active && typeof msg.battle_t === "number") {
+              addChartPoint(
+                msg.battle_t,
+                msg.kills,
+                msg.deaths,
+                msg.team_kills,
+                msg.team_deaths,
+              );
+            }
+            return;
+          }
+          if (msg.type === "event") {
+            setVisible(true);
+            if (typeof msg.kills === "number") setCounts(msg.kills, msg.deaths);
+            setTeam(msg);
+            if (typeof msg.battle_t === "number") {
+              addChartPoint(
+                msg.battle_t,
+                msg.kills,
+                msg.deaths,
+                msg.team_kills,
+                msg.team_deaths,
+              );
+            }
+            if (msg.event === "kill") {
+              addKillVictim(msg);
+              chainKill();
+            }
+            if (
+              msg.event === "special_used" || msg.event === "wipeout" ||
+              msg.event === "death_with_special"
+            ) {
+              rememberTactical(msg);
+            }
+          }
+        };
+        ws.onopen = () => {
+          failures = 0;
+          lastMsgAt = Date.now();
+        };
+        ws.onclose = () => {
+          failures++;
+          // Chromium throttles timers in hidden browser sources, so a dead
+          // socket can stay dead for minutes.  After a long outage reload the
+          // page: that also picks up a newer overlay.html from the server.
+          if (failures > 15) {
+            location.reload();
+            return;
+          }
+          setTimeout(connect, failures < 3 ? 500 : 1500);
+        };
+        ws.onerror = () => ws.close();
+      }
+
+      // Surface a stalled pipeline or a dead socket on the page itself; a
+      // silent overlay would otherwise look like "the analyser is just slow".
+      // The embedded editor has no live data by design, so skip it there.
+      if (!previewMode) {
+        setInterval(() => {
+          const silence = Date.now() - lastMsgAt;
+          const lag = Math.max(pipelineLag, silence - 1500);
+          const el = $("lag");
+          if (silence > 4000) {
+            el.textContent = `⚠ 数据中断 ${Math.round(silence / 1000)}s`;
+          } else if (lag > 900) {
+            el.textContent = `⚠ 延迟 ${(lag / 1000).toFixed(1)}s`;
+          } else {
+            el.classList.remove("show");
+            return;
+          }
+          el.classList.add("show");
+        }, 500);
+      }
+
+      renderVictims();
+      drawChart();
+      applyLayout();
+      buildEditor();
+      if (!previewMode) {
+        void loadLayout();
+        setInterval(() => {
+          // While the user is dragging or a save is in flight, a poll could
+          // overwrite the edit with the previous server copy.
+          if (dragging || saveTimer != null) return;
+          if (editMode && Date.now() - lastLocalEditAt < 1500) return;
+          void loadLayout();
+        }, 1500);
+        connect();
+      }
+    })();
+    </script>
+  </body>
+</html>

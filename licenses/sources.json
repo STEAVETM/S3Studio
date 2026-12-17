@@ -1,0 +1,192 @@
+{
+  "version": "2.0.21",
+  "s3si.ts": "https://github.com/spacemeowx2/s3si.ts/tree/c95cf013d507a5a8841b31770fb3718d7522b571/video-analyzer",
+  "changes": [
+    {
+      "file": "engine/live_next/camera.ts",
+      "sha256": "bf2067772f524d63f53a891fc57d67759938145f0f8bb20ea9b59d9f99b4e51a",
+      "upstream_sha256": "a0ff748999f244ac4e57cee07ff4e1e9b1327cf79ca07b3cd4f5a348c927146e"
+    },
+    {
+      "file": "engine/live_next/feed_hint.ts",
+      "sha256": "1d7ab8e54ee4293bc362c6b721027458a7ff75359f7f45e978d33f725fd1c4e2",
+      "upstream_sha256": null
+    },
+    {
+      "file": "engine/live_next/pipeline.ts",
+      "sha256": "91dd9286d1e81fb0e50b3cc90116a146c20378b41c57fdb9279b303830e0d7d5",
+      "upstream_sha256": "a7c40b7d6bcef605071e5ebb5232ca234357d877c730b74b91002c75bd719307"
+    },
+    {
+      "file": "engine/markers.ts",
+      "sha256": "1f062b31f990427ede0c65e502be6baa9f8ca534ada99dc3c5db600a4317bc2b",
+      "upstream_sha256": null
+    }
+  ],
+  "assets": [
+    {
+      "file": "ink-map.png",
+      "sha256": "9675b8d3ed64814e6adad5c77d606c7c9632cce24753d3d893b75fd3bf617af6"
+    },
+    {
+      "file": "hit-rays.png",
+      "sha256": "d1ff2495fcbf8a37ee6aa5c737c618c634745a055ca5ec18fce8c08335384acc"
+    },
+    {
+      "file": "schedule-notice.png",
+      "sha256": "2514fd594dbb376e70cb5a692049a678e7b9e330238223ce46f11b60ba36bcac"
+    },
+    {
+      "file": "disconnect-notice.png",
+      "sha256": "bcd2ba2ed7618d60be19ff1784bf254b63a9888471e5bef126ced788459c6176"
+    },
+    {
+      "file": "connection-error-notice.png",
+      "sha256": "f350db2dfcc755454222f4d791435d4e7116c2c0d7109c51381af05b39b5ff7f"
+    },
+    {
+      "file": "squid-spin.png",
+      "sha256": "2163b7ae47b90ff344c2907e20deeaa942332bb642a6863a666d5dab117aabbb"
+    },
+    {
+      "file": "ink-curtain.png",
+      "sha256": "e666225dd2a49344b06c0b5bf229a29fab27a5fb1e688aaf121d3e156db7f2ce"
+    },
+    {
+      "file": "stock/斯普拉遁 3/弹窗/发生连接错误.webm",
+      "sha256": "d71a5a1cbbf5bc0b247204b6f8c5e76e16f33f0fbaed8d2a1a92dfcc3fb624c6"
+    },
+    {
+      "file": "stock/斯普拉遁 3/弹窗/日程已更新.webm",
+      "sha256": "e2345bcc737e1578ee2f332849038cdfcda2e20aa33dcae978ede3d1161de123"
+    },
+    {
+      "file": "stock/斯普拉遁 3/弹窗/连接已中断.webm",
+      "sha256": "c9116e4db8efb9d4514d683626203f34a86e6196e378e1dddcbca911020acfc6"
+    },
+    {
+      "file": "stock/斯普拉遁 3/转场/鱿鱼旋转 · 黑场.webm",
+      "sha256": "8c98f70ebb0cd689289a67a92038cfaeae835bd8816a288393b52973667836cf"
+    }
+  ],
+  "notices": [
+    {
+      "file": "licenses/Deno-2.9.9.MIT.txt",
+      "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588"
+    },
+    {
+      "file": "licenses/npm-dependencies.txt",
+      "sha256": "2b7056c65b98fd875a3f02aabf145810ed3d37453d2a9c6da52bd6c14bbe3f6d"
+    },
+    {
+      "file": "licenses/onnxruntime-1.24.4.MIT.txt",
+      "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+    },
+    {
+      "file": "licenses/onnxruntime-1.24.4.ThirdPartyNotices.txt",
+      "sha256": "fb0af774b4d7cffc5b9d046f2aaeade2f37df2f80abf8033c95dfffcc77a8866"
+    },
+    {
+      "file": "licenses/onnxruntime-1.31.1.MIT.txt",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+    },
+    {
+      "file": "licenses/onnxruntime-1.31.1.ThirdPartyNotices.txt",
+      "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
+    },
+    {
+      "file": "licenses/Practical-RIFE.MIT.txt",
+      "sha256": "7932fb49341512b959b1744a6d9cbb39e5a1ec89da438a34d0454d5d8df9fecd"
+    },
+    {
+      "file": "licenses/rnnoise.LICENSE.txt",
+      "sha256": "6bf8c70bce689b4e0e225bcc80955439c15756412fa1c14f2f769ccccf6bd8e8"
+    },
+    {
+      "file": "licenses/s3si.ts.GPL-3.0.txt",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "file": "licenses/WebView2.LICENSE.txt",
+      "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+    },
+    {
+      "file": "licenses/WebView2.NOTICE.txt",
+      "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+    },
+    {
+      "file": "licenses/WebView2.SOURCE.txt",
+      "sha256": "d000da110867f163ef60804ad2f754e60b37c92206048fc08749ea74e927a526"
+    },
+    {
+      "file": "licenses/LXGWWenKai-OFL.txt",
+      "sha256": "1a25e35da1031c6c3436fde545bb9cb5aca954e9873afe510c834b8b79bd21a0"
+    },
+    {
+      "file": "licenses/NotoCJK-OFL.txt",
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    }
+  ],
+  "fonts": [
+    {
+      "file": "fonts/AsiaKCUBE-R.ttf",
+      "sha256": "b0b4ae18d16bef0620f9f80866eef90ca65616e6ec7b88938d4895ef835cd9aa"
+    },
+    {
+      "file": "fonts/AsiaKERIN-M.ttf",
+      "sha256": "c54ebb0754b7e9a8f2bf4f6eed8ff660fb19e546643668bc3afaf036c5dea649"
+    },
+    {
+      "file": "fonts/BlitzBold.otf",
+      "sha256": "bd277c5a407ccd454d1bac06e192615fb5d179e1a620c3e48ecbce7bc161d0f3"
+    },
+    {
+      "file": "fonts/BlitzMain.otf",
+      "sha256": "0a48a50470752ac12d95c19a24449c561c5025d0f8e3071787dd7201e94473f7"
+    },
+    {
+      "file": "fonts/DFP_GBZY7.ttf",
+      "sha256": "db8da1b3d84dd58e3305b234b096bd4ad85784e3b8bcad6abed587d3fb1dcec3"
+    },
+    {
+      "file": "fonts/DFP_GBZY9.ttf",
+      "sha256": "b92652a0f4fc759993d3ba548b9fedb30c3d7feee27047b33f3ca074a4ff4d86"
+    },
+    {
+      "file": "fonts/DFPT_AZ5.ttf",
+      "sha256": "fc97eefca5195e7d786155373ba82397afa612489ce741d8c3e8f73342f619ff"
+    },
+    {
+      "file": "fonts/DFPT_ZY9.ttf",
+      "sha256": "da5b570786f5a46d9b21e52cffce4c0d9c7b1b204bbcc96f6691eb53a1ec4edf"
+    },
+    {
+      "file": "fonts/FOT-KurokaneStd-EB.otf",
+      "sha256": "f407f38aae60b762a94cd974be3af65cbfeeb80e2dcdbe29f6b7eef6d7c222a3"
+    },
+    {
+      "file": "fonts/FOT-RowdyStd-EB.otf",
+      "sha256": "a7ba9fd681d4f970483cc8fdad0dff7904dae69b6570c35947396afaa3d4f024"
+    },
+    {
+      "file": "fonts/LXGWWenKai-Regular.ttf",
+      "sha256": "2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b"
+    },
+    {
+      "file": "fonts/NinSplatoonSdodrNumber-Reg.otf",
+      "sha256": "c5474ce3f51f0c76af4c1818757a681eb8d6ae6ccbef5bccccda84bcfc8bf777"
+    },
+    {
+      "file": "fonts/nintendoP_DotGothic12-M.otf",
+      "sha256": "7ce9e7d9e59de19d91d252a292628a5801793a661276229120067ee9baaf0d54"
+    },
+    {
+      "file": "fonts/NotoSansCJKsc-Bold.otf",
+      "sha256": "b5f0d1a190a7f9b43c310a8850630af12553df32c4c050543f9059732d9b4c0a"
+    },
+    {
+      "file": "fonts/SpAlterna-Regular.otf",
+      "sha256": "8cb932338a52cb508e2a83b538747297f8cef2aaf6f5fa1f6b5fe699b092b782"
+    }
+  ]
+}

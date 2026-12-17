@@ -1,0 +1,30 @@
+dialog.s3Captions{width:min(94vw,770px);max-height:94dvh;padding:18px 20px;background:#222328;color:#edeef2;border:1px solid #44464e;box-shadow:0 22px 64px #0008;font-size:13px;scrollbar-width:thin}
+.s3Captions [hidden]{display:none!important}
+.s3Captions .scHead,.s3Captions .scFoot,.s3Captions .scTabs,.s3Captions .scImport{display:flex;align-items:center;gap:8px}
+.s3Captions .scHead{justify-content:space-between;margin-bottom:16px}
+.s3Captions .scTabs{gap:3px;background:#17181d;padding:3px;border-radius:8px}
+.s3Captions button,.s3Captions input,.s3Captions select{min-height:29px;padding:4px 8px;font-size:12px;background:#2d2f36;border:1px solid #43454e;border-radius:6px}
+.s3Captions .scTabs button{background:none;color:#c4c7cf;border-color:transparent}
+.s3Captions .scTabs [aria-pressed=true]{color:#add5ff;background:#293d58;border-color:#426082}
+.s3Captions .scGrid{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:20px}
+.s3Captions .scContent{min-width:0;display:flex;flex-direction:column;gap:9px}
+.s3Captions .scScreen{width:100%;aspect-ratio:16/9;overflow:hidden;background:repeating-conic-gradient(#2e3038 0 25%,#26282e 0 50%) 0 0/24px 24px;border-radius:5px;outline:1px solid #45474e}
+.s3Captions .scScreen img{width:100%;height:100%;display:block;object-fit:contain}
+.s3Captions small{color:#acb0be;font-size:12px}
+.s3Captions .scFilename{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.s3Captions textarea{flex:1;resize:vertical;width:100%;min-height:72px;max-height:30vh;padding:9px 11px;background:#191a1e;color:inherit;border:1px solid #41444c;border-radius:6px;font-family:inherit;font-size:14px;line-height:1.6}
+.s3Captions textarea[name=source]{font:12px/1.55 var(--mono)}
+.s3Captions input:focus,.s3Captions textarea:focus,.s3Captions select:focus{outline:1px solid #70aff9;outline-offset:0}
+.s3Captions .scStyle{display:grid;gap:9px}
+.s3Captions .scPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.s3Captions label{display:grid;gap:3px;font-size:12px;color:#bfc3cf;min-width:0}
+.s3Captions input,.s3Captions select{width:100%;min-width:0;color:#f0f1f7;background:#191a1f}
+.s3Captions :disabled{color:#9397a4}
+.s3Captions input[type=color]{padding:2px 5px;cursor:pointer;height:29px}
+.s3Captions .scChecks label{display:flex;gap:5px}
+.s3Captions input[type=checkbox]{min-height:14px;accent-color:#70aff9;width:15px;height:15px;margin:3px 0}
+.s3Captions .scFoot{justify-content:flex-end;border-top:1px solid #3a3b41;margin-top:16px;padding-top:14px}
+.s3Captions .scFoot span{margin-right:auto;font-size:12px;color:#ffca7d;overflow-wrap:anywhere}
+.s3Captions .scFoot button{padding:6px 16px}
+.s3Captions .scSave{background:#3675bd;border-color:#518ed5;color:white}
+@media(max-width:680px){.s3Captions .scGrid{grid-template-columns:1fr}.s3Captions .scHead{flex-wrap:wrap}}

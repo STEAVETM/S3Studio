@@ -1,0 +1,45 @@
+# S3 Studio
+
+Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OBS 录制或已有视频中提取对局与击倒提示，按连杀和对局筛选，组成音乐粗剪，再完成多轨精剪和成片导出。
+
+[下载 Windows x64 安装包和 SHA-256 校验文件](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.21) · [使用说明](使用说明.md) · [版本记录](CHANGELOG.md) · [第三方声明](THIRD_PARTY.md)
+
+## 开始使用
+
+1. 校验安装包的 SHA-256，运行 `S3Studio-2.0.21-Windows-x64.exe`。安装包未签名。系统需要 .NET Framework 4.6.2+、WebView2 和 VC++ x64 运行库。
+2. 首次启动联网准备约 335 MiB 的运行组件，预留至少 2 GB 可用空间。已有安装会先验证本机文件。使用录屏联动前请在电脑上自行安装 [OBS Studio](https://obsproject.com/download)。S3 Studio 不含 OBS，也不会代为下载或安装。剪辑已有录像无需安装 OBS。详见[依赖说明](bootstrap/README.md)。
+3. 创建工程后，在选片页导入录像，或从素材库筛选已归档的片段。也可以在工程中心单独打开素材库，直接导出到文件夹。
+4. 精剪支持 V1–V5、A1–A3 和 S1 字幕轨。可导入透明视频和图片，叠加文字、应用色度键、添加节拍触发和转场。导出前在节目监视器逐帧检查。
+
+## 工程与自动化
+
+从项目移除素材时，时间轴上的片段、效果和关键帧会保留。若预览显示「素材缺失」，点击「处理」可恢复素材或重新链接普通导入文件。工程管理的录像、配乐和字幕请放回原位置。导出前需恢复缺失引用或移除对应的时间轴片段。
+
+通过 [MCP 接入](MCP接入.md)，Agent 可以连接已授权的窗口，或在限定的工作目录独立执行后台任务。使用后台模式前先完成运行环境准备。
+
+## 从源码构建
+
+在 Windows x64 安装 Python 3.11 或更高版本、Windows PowerShell 5.1、.NET Framework 及 [NSIS 3](https://nsis.sourceforge.io/Download)。在源码根目录运行以下命令。
+
+```powershell
+python -B -X utf8 build.py
+```
+
+可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。首次构建会从 NuGet 获取固定版本的 WebView2 SDK 并校验。默认在源码目录的上一级创建 `work/v2021` 和 `outputs`。安装包只包含桌面宿主、剪辑程序、识别器源码、配置、随附资源与声明。构建不需要用户工程、录屏或旧版程序。
+
+## 回归验证
+
+安装并完成运行环境准备后，用安装目录的 Python 运行源码中的测试。建议在空白测试目录操作。
+
+```powershell
+$stage = Join-Path $env:LOCALAPPDATA 'Programs\S3Studio2'
+& "$stage\runtime\python.exe" -I -B -X utf8 test_captions16.py $stage
+& "$stage\runtime\python.exe" -I -B -X utf8 test_visual16.py $stage
+& "$stage\runtime\python.exe" -I -B -X utf8 test_missing_media.py $stage
+```
+
+部分测试使用 Node.js。界面回归还需本机 Edge、Playwright 以及指向 Playwright 模块的环境变量 S3_PLAYWRIGHT。运行 `qa/effects_check.py` 时传入安装目录、独立临时目录和 `--edition`。
+
+## 许可和素材
+
+自有源码采用 [GNU GPL 第 3 版](LICENSE)。识别器基于 [spacemeowx2/s3si.ts](https://github.com/spacemeowx2/s3si.ts)，相关文件已标记改动。外部运行库、商标、模型、游戏画面和第三方素材的适用范围见[第三方声明](THIRD_PARTY.md)。本项目为独立工具，与任天堂没有隶属关系。用户个人素材不会随项目分发。

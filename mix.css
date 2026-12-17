@@ -1,0 +1,75 @@
+/* The music ruler fits the full sequence. All source-only match UI stays in selection. */
+.cut .matchOnly,.cut #matches,.cut [data-layer=battles],.cut #weapon,.cut #gameMode,body:not(.cut) #mixPanel{display:none!important}
+.cut .project{grid-template-rows:32px 40px minmax(42px,1fr) auto auto}
+#mixPanel{border-top:1px solid var(--ln);background:#242428;min-width:0}
+#mixPanel .cap{justify-content:space-between}
+#mixPanel .cap b{border-color:var(--lime)}
+#mixControls{padding:8px 10px;display:grid;gap:6px;font-size:11px;color:#ccced7}
+#mixControls .row{gap:5px}
+#mixControls select{min-width:0;width:100%;text-overflow:ellipsis}
+#mixControls button{padding:2px 7px;font-size:11px;min-height:23px}
+#mixControls input[type=number]{padding:2px 3px;min-height:23px;font:11px var(--mono);width:65px}
+#mixControls #fade{width:54px}
+#mixControls input:disabled,#mixControls button:disabled{opacity:.56}
+#mixControls label{white-space:nowrap}
+#mixControls .level{display:grid;grid-template-columns:28px minmax(0,1fr) 4ch;gap:6px;align-items:center}
+#mixControls input[type=range]{accent-color:#64c9ad;height:16px;min-height:16px;margin:0;padding:0;width:100%;cursor:pointer}
+#mixControls #gameGain{accent-color:var(--blue)}
+#mixControls output{text-align:right;font:11px var(--mono)}
+#mixHint{min-height:16px}
+#songTime{font-size:10px}
+#musicMute[aria-pressed=true],button#agent.authorized,#fullLabel:has(:checked){border-color:#af7134;background:#482f1d;color:#ffcb82}
+#fullLabel{border:1px solid var(--ln);border-radius:4px;padding:5px;font-weight:600}
+#musicRow{padding-bottom:4px}
+.mixHead{display:grid;gap:3px;padding:0 0 0 10px;color:var(--lime);font-size:11px}
+#mixClock{font:12px var(--mono)}
+#musicAxis{position:relative;min-width:0;height:57px;cursor:crosshair;touch-action:none;background:#1a1a1d}
+#musicAxis:focus-visible{outline:1px solid var(--blue)}
+#musicWave{display:block;width:100%;height:100%}
+#musicEmpty,#musicHead,#mixTip{position:absolute;pointer-events:none}
+#musicEmpty{top:calc(50% + 7px);left:50%;transform:translate(-50%,-50%);color:var(--tint);font-size:11px;white-space:nowrap;background:#1a1a1d}
+#musicHead{top:0;bottom:0;width:1px;background:#f6fcff;box-shadow:0 0 3px #000b}
+#musicHead:before{content:"";position:absolute;left:-4px;width:9px;height:8px;background:#f6fcff;clip-path:polygon(0 0,100% 0,100% 50%,50% 100%,0 50%)}
+#musicHead [data-frame-span]{position:absolute;left:0;top:14px;height:2px;background:#f6fcff}
+#mixTip{top:-20px;transform:translateX(-50%);font:11px var(--mono);padding:2px 5px;background:#101014;border:1px solid #62636e;white-space:nowrap}
+#versionRows{max-height:58vh;overflow:auto}
+.versionRow{display:flex;align-items:center;padding:9px 9px 9px 0;border-top:1px solid var(--ln);gap:15px;overflow-wrap:anywhere}
+.versionRow time{color:var(--tint);font-size:11px}
+#renderTask{background:#171719;padding:13px;margin:17px 0;border-radius:4px}
+#renderBar{margin-top:10px;accent-color:var(--blue);width:100%;height:9px}
+#renderFolder{user-select:text}
+#renderFolder:last-child{margin-bottom:0}
+#delivery select{min-width:108px}
+#delivery .row{gap:15px}
+#agent.authorized{font-weight:600}
+#sound{min-width:46px}
+@media(max-height:800px){
+ .cut .project{grid-template-rows:28px 37px minmax(42px,1fr) auto auto}
+ .cut .project .bin{padding:4px 10px}
+ .cut .project .bin small{margin-top:2px}
+ #mixControls{padding:5px 8px;gap:4px}
+ #musicAxis{height:44px}
+ .cut #sequence{min-height:31px;padding:1px 0}
+ .cut .meter{padding:4px 8px}
+ .cut #summary{margin:0}
+ .cut .meter .row:has(#liveStar:disabled){display:none}
+}
+@media(max-width:1320px){
+ header{padding:0 6px}
+ header>.row{gap:5px}
+ header button{padding:4px 7px}
+ .workspace{position:static;transform:none}
+}
+@media(max-width:1220px){
+ #mixControls input[type=number]{width:57px}
+ #mixControls #fade{width:45px}
+ #mixControls{padding:5px 6px}
+ #mixControls button{padding:2px 4px}
+}
+@media(max-width:1040px){
+ .cut .project{grid-template-rows:auto auto auto}
+ #mixPanel{grid-column:1/-1}
+ #mixControls{grid-template-columns:1fr 1fr}
+ .cut #files{grid-column:1/-1}
+}
+@media(max-width:540px){#mixControls{grid-template-columns:1fr}}

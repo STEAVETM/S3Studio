@@ -1,0 +1,136 @@
+"""Offline H.264/AAC delivery from a detached S3 Studio timeline."""
+import json
+import math
+import time
+import uuid
+from contextlib import closing
+from fractions import Fraction
+from pathlib import Path
+
+from refine import av
+from render_audio import RATE, audio_frame, mix_blocks
+from render_video import pictures
+from sequence import check_file, layout
+
+PROFILES = {'sample': ((1280, 720), 30, 'veryfast', '20', 192000),
+            'master': ((1920, 1080), 60, 'fast', '17', 256000)}
+
+
+def _check_inputs(assets, cancel):
+    checked = set()
+    for asset in assets.values():
+        if cancel.is_set():
+            raise InterruptedError()
+        key = asset['path'], asset['stamp']
+        if key not in checked:
+            check_file(asset)
+            checked.add(key)
+
+
+def _encode(path, project, assets, profile, mask, count, cancel, progress):
+    size, fps, preset, crf, audio_rate = PROFILES[profile]
+    samples = RATE // fps
+    clock = Fraction(1, fps)
+    convert = av.video.reformatter.VideoReformatter()
+    opts = {'movflags': '+faststart', 'movie_timescale': str(RATE)}
+    with av.open(str(path), 'w', format='mp4', options=opts) as out:
+        video = out.add_stream('libx264', rate=fps)
+        video.cctx.width, video.cctx.height = size
+        video.cctx.pix_fmt = 'yuv420p'
+        video.cctx.thread_count = 6
+        video.cctx.gop_size = fps * 2
+        video.cctx.colorspace = video.cctx.color_primaries = video.cctx.color_trc = 1
+        video.cctx.color_range = 1
+        video.cctx.options = {'preset': preset, 'crf': crf}
+        sound = out.add_stream('aac', rate=RATE)
+        sound.cctx.layout = 'stereo'
+        sound.cctx.bit_rate = audio_rate
+        report = {}
+        events = pictures(project, assets, size, fps, count, mask, cancel, report)
+        blocks = mix_blocks(project, assets, samples, count, cancel)
+        next_update = 0
+        with closing(events), closing(blocks):
+            for i in range(count):
+                pixels = next(events)
+                frame = av.VideoFrame.from_numpy_buffer(pixels, format='rgb24')
+                yuv = convert.reformat(frame, format='yuv420p', dst_colorspace='ITU709',
+                                       src_color_range='JPEG', dst_color_range='MPEG',
+                                       dst_color_primaries=1, dst_color_trc=1, threads=2)
+                yuv.pts = i
+                yuv.time_base = clock
+                out.mux(video.encode(yuv))
+                out.mux(sound.encode(audio_frame(next(blocks), i * samples)))
+                now = time.monotonic()
+                if now >= next_update:
+                    suffix = f' · AI 补帧 {report["interpolated"]} 帧' if report else ''
+                    progress(.01 + .96 * (i + 1) / count,
+                             f'正在合成 {size[1]}p{fps} · {i+1} / {count} 帧' + suffix)
+                    next_update = now + .2
+        progress(.975, '正在封装画面和声音')
+        for stream in (video, sound):
+            for packet in stream.encode(None):
+                if cancel.is_set():
+                    raise InterruptedError()
+                out.mux(packet)
+    return report
+
+
+def _verify(path, profile, count):
+    size, fps = PROFILES[profile][:2]
+    with av.open(str(path)) as c:
+        if len(c.streams.video) != 1 or len(c.streams.audio) != 1:
+            raise ValueError('导出的 MP4 缺少画面或声音')
+        v, a = c.streams.video[0], c.streams.audio[0]
+        if ((v.cctx.width, v.cctx.height) != size or v.frames != count or v.average_rate != fps
+                or a.cctx.sample_rate != RATE or a.cctx.channels != 2
+                or abs(a.duration * a.time_base - Fraction(count, fps)) > Fraction(1, RATE)):
+            raise ValueError('导出的 MP4 帧数、尺寸或音画时长与预设不符')
+
+
+def run(project, folder, profile, mask, cancel, progress):
+    """Render to a private file, then publish a verified movie by atomic rename."""
+    if profile not in PROFILES or mask not in ('off', 'smart', 'strict'):
+        raise ValueError('不支持的输出预设或遮挡方式')
+    folder = Path(folder)
+    final = folder / '成片.mp4'
+    if final.exists():
+        raise FileExistsError('输出目录已有成片')
+    temp = folder / (uuid.uuid4().hex + '.part.mp4')
+    stats = folder / '效果报告.json'
+    stats_temp = temp.with_suffix('.json')
+    assets = {a['id']: a for a in project['assets']}
+    # Rebuild magnetic positions on a private copy. Keep the saved snapshot
+    # and its unquantized source times unchanged.
+    timeline = dict(clips=[dict(x) for x in project['clips']], muted=project.get('muted', []))
+    if 'masterLimiter' in project:
+        timeline['masterLimiter'] = project['masterLimiter']
+    timeline = layout(timeline, assets)
+    if not 0 < timeline['seconds'] <= 7200:
+        raise ValueError('时间线为空或超过两小时')
+    count = max(1, math.ceil((timeline['seconds'] - 1e-6) * PROFILES[profile][1]))
+    try:
+        _check_inputs(assets, cancel)
+        progress(0, '正在准备编码器')
+        report = _encode(temp, timeline, assets, profile, mask, count, cancel, progress)
+        progress(.99, '正在检查文件和音画时长')
+        _verify(temp, profile, count)
+        _check_inputs(assets, cancel)
+        if report:
+            if stats.exists():
+                raise FileExistsError('输出目录已有效果报告')
+            stats_temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf8')
+        progress(1, '成片已通过检查')
+        if cancel.is_set():
+            raise InterruptedError()
+        if report:
+            stats_temp.rename(stats)
+        try:
+            temp.rename(final)
+        except BaseException:
+            if report:
+                stats.unlink(missing_ok=True)
+            raise
+        return final
+    finally:
+        temp.unlink(missing_ok=True)
+        stats_temp.unlink(missing_ok=True)

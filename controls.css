@@ -1,0 +1,56 @@
+/* Common desktop controls. Media, time rulers and track geometry keep their own styles. */
+:root {
+ --action:#0065d7; --action-hover:#006fe4; --action-down:#004ca8;
+ --focus-ring:#7bc1ff; --selected:#233d5c; --blue:#67b2ff;
+ --control:#3b3b40; --control-hover:#4c4c52; --control-stroke:#ffffff1c;
+ --chrome:#26262a; --line:#414147; --quiet:#b2b3bd;
+}
+button {user-select:none; -webkit-user-select:none}
+button:disabled {cursor:default}
+button svg {pointer-events:none}
+:is(button, input, select, textarea, summary, [tabindex]):focus-visible,
+:is(#desktopBar,#sharedLibrary,#sharedExportDialog,#fineRoot,dialog) :is(button,select,textarea,summary):focus-visible {
+ outline:2px solid var(--focus-ring); outline-offset:-2px
+}
+input:is([type=search],[type=text],[type=number],[type=date]):focus-visible {
+ outline:2px solid var(--focus-ring);outline-offset:-1px
+}
+button:enabled:active, #fineRoot .feBtn:enabled:active,
+:is(#sharedLibrary,#sharedExportDialog) button:enabled:active {
+ filter:brightness(.82); transition-duration:0s
+}
+button.strong, .start button.strong, #sharedLibrary button.strong, #sharedExportDialog button.sxPrimary {
+ color:white; background:var(--action); border-color:var(--control-stroke); font-weight:600
+}
+button.strong:enabled:hover, .start button.strong:enabled:hover,
+#sharedLibrary button.strong:enabled:hover, #sharedExportDialog button.sxPrimary:enabled:hover {
+ color:white; background:var(--action-hover); border-color:#ffffff28; filter:none
+}
+button.strong:enabled:active, .start button.strong:enabled:active,
+#sharedLibrary button.strong:enabled:active, #sharedExportDialog button.sxPrimary:enabled:active {
+ background:var(--action-down); filter:none
+}
+dialog:not(#sharedLibrary), #projectDialog, #agents, #sharedExportDialog {
+ border-radius:14px; border-color:#ffffff29; box-shadow:0 16px 52px #0008
+}
+dialog::backdrop {background:#07070a9e}
+dialog.s3RemoveDialog{box-sizing:border-box;width:min(412px,90vw);padding:22px 24px 20px;color:#eceef2;border:1px solid #45474f;background:#25262b;border-radius:14px;box-shadow:0 16px 58px #0008}
+.s3RemoveDialog h2{font-size:17px;font-weight:600;line-height:1.45;margin:0 0 13px}
+.s3RemoveDialog strong{display:block;overflow-wrap:anywhere;font-weight:500;font-size:14px;color:#d5e4fd}
+.s3RemoveDialog p{font-size:13px;color:#bcc0ca;line-height:1.7;margin:8px 0 21px}
+.s3RemoveDialog form{display:flex;justify-content:flex-end;gap:10px}
+.s3RemoveDialog button{min-width:76px;padding:6px 15px;font:inherit;border-radius:7px}
+.s3RemoveDialog button[value=remove]{background:#b34143;color:#fff;border:1px solid #d75d60}
+.s3RemoveDialog button[value=remove]:hover{background:#c74c50}
+input[type=checkbox] {accent-color:var(--blue)}
+@media (prefers-reduced-motion:reduce) {
+ button, #desktopBar button, #fineRoot .feBtn, dialog {transition:none;animation:none}
+}
+@media (prefers-contrast:more) {
+ :root {--control-stroke:#ffffff80; --quiet:#e2e2e7; --focus-ring:#b5deff}
+ button:disabled, #sharedLibrary button:disabled, #fineRoot button:disabled {opacity:.7}
+}
+@media (forced-colors:active) {
+ button, #fineRoot .feBtn {border:1px solid ButtonText}
+ button[aria-pressed=true], #desktopBar .workspace button.active {outline:2px solid Highlight;outline-offset:-2px}
+}
