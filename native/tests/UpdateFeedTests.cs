@@ -65,8 +65,37 @@ namespace S3Studio
             throw new Exception("Expected " + typeof(T));
         }
 
+        static void StartupChecks()
+        {
+            var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            var stamp = Path.Combine(home.FullName, "UpdateCheck.utc");
+            var newer = "[" + Release("v2.0.23", Required) + "]";
+            Func<bool, Fixture, UpdateFeed> run = (enabled, source) =>
+                UpdateFeed.CheckStartupAsync(enabled, home.FullName, Current, CancellationToken.None, source)
+                          .GetAwaiter().GetResult();
+            try
+            {
+                var skipped = new Fixture(newer);
+                Assert(run(false, skipped) == null && skipped.Requests == 0 && !File.Exists(stamp));
+                Fails<HttpRequestException>(() => run(true, new Fixture("offline")));
+                var found = run(true, new Fixture(newer));
+                Assert(found != null && found.RequiredSince == new Version(2, 0, 23));
+                Assert(run(true, skipped) == null && skipped.Requests == 0);
+                File.WriteAllBytes(stamp, BitConverter.GetBytes(DateTime.UtcNow.AddHours(-25).Ticks));
+                using (File.Open(stamp, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Assert(run(true, skipped) == null && skipped.Requests == 0);
+                var current = new Fixture("[" + Release("v2.0.9") + "]");
+                Assert(run(true, current) == null && current.Requests == 1);
+                Assert(run(true, skipped) == null && skipped.Requests == 0);
+                Assert(Read(newer).RequiredSince != null);
+                Console.WriteLine("PASS: opted out, retry on failure, 24-hour interval, parallel windows, manual bypass.");
+            }
+            finally { File.Delete(stamp); home.Delete(); }
+        }
+
         static void Main()
         {
+            StartupChecks();
             var mixed = Read("[" + String.Join(",", Release("v2.0.9", Required), Release("v2.0.11", Optional),
                 Release("v2.0.10", Required), Release("v2.0.12-rc1", Required), Release("v9.0.0", Required, true),
                 Release("v3.0.0", Required, false, true), Release("v3.1.0/../fake", Required)) + "]");

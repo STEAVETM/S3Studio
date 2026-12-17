@@ -16,6 +16,8 @@ namespace S3Studio
         public string sharedFolder {get;set;}
         public string sharedIndex {get;set;}
         public bool autoArchive {get;set;}
+        // Null also represents installations from before the first-launch choice.
+        public bool? autoCheckUpdates {get;set;}
         public decimal gap {get;set;}
         public decimal musicGain {get;set;}
         public decimal gameGain {get;set;}
@@ -99,6 +101,17 @@ namespace S3Studio
         public void Save(string expected)
         {
             Validate();
+            SaveValue(expected,this);
+        }
+        public static void RememberUpdates(bool enabled,string expected)
+        {
+            // Preserve the rest of an older settings file as-is, including unknown fields.
+            var data=File.Exists(FileName)?Program.Read<Dictionary<string,object>>(FileName):new Dictionary<string,object>();
+            data["autoCheckUpdates"]=enabled;
+            SaveValue(expected,data);
+        }
+        static void SaveValue(string expected,object value)
+        {
             using (var mutex=new Mutex(false,@"Local\S3Studio2Preferences"))
             {
                 try {
@@ -106,7 +119,7 @@ namespace S3Studio
                 } catch (AbandonedMutexException) { }
                 try {
                     if (expected!=Hash()) throw new IOException("首选项已在另一个窗口更新。请取消并重新打开。");
-                    Program.Write(FileName,this,true);
+                    Program.Write(FileName,value,true);
                 } finally { mutex.ReleaseMutex(); }
             }
         }
@@ -152,7 +165,7 @@ namespace S3Studio
         readonly TextBox customName;
         readonly CheckedListBox custom;
         readonly TextBox work, media, index;
-        readonly CheckBox archive;
+        readonly CheckBox archive, autoUpdates;
         readonly NumericUpDown gap, game, music, fade;
         readonly ComboBox profile, mask;
         string error="";
@@ -175,6 +188,9 @@ namespace S3Studio
             editTab=Tab("剪辑与输出","settings",133,()=>Page(true));
             weaponTab=Tab("武器标签","tag",180,()=>PageMode(false,true));
             modeTab=Tab("模式标签","modes",227,()=>ShowPage(false,false,true));
+            autoUpdates=Field(new CheckBox {Text="自动检查更新",UseVisualStyleBackColor=false,
+                AccessibleDescription="启动时在后台检查，每 24 小时最多成功检查一次，不自动下载。"},
+                null,"自动检查更新",31,306,147);
             Tab("检查更新","update",378,()=>UpdateDialog.Check(this,scale));
             work=Folder(122,"新工程保存位置");
             media=Folder(226,"素材库默认目录");
@@ -254,7 +270,7 @@ namespace S3Studio
             c.GotFocus+=delegate{Invalidate();};
             c.LostFocus+=delegate{Invalidate();};
             Controls.Add(c);
-            group.Add(c);
+            if(group!=null)group.Add(c);
             return c;
         }
         TextBox Folder(int y,string label)
@@ -356,6 +372,7 @@ namespace S3Studio
         {
             work.Text=p.workspace; media.Text=p.sharedFolder; index.Text=p.sharedIndex;
             archive.Checked=p.autoArchive;
+            autoUpdates.Checked=p.autoCheckUpdates==true;
             gap.Value=p.gap; music.Value=p.musicGain*100; game.Value=p.gameGain*100; fade.Value=p.fade;
             profile.SelectedIndex=p.profile=="master"?1:0;
             mask.SelectedIndex=p.mask=="strict"?1:p.mask=="off"?2:0;
@@ -370,6 +387,7 @@ namespace S3Studio
         {
             try {
                 var p=new Settings {workspace=work.Text,sharedFolder=media.Text,sharedIndex=index.Text,autoArchive=archive.Checked,
+                    autoCheckUpdates=autoUpdates.Checked,
                     customWeapons=custom.Items.Cast<string>().ToArray(),
                     enabledModes=modeBoxes.Where(b=>b.Checked).Select(b=>b.Text).ToArray(),
                     enabledWeapons=presets.Where(b=>b.Checked).Select(b=>b.Text)
@@ -387,6 +405,8 @@ namespace S3Studio
             using (var brush=new SolidBrush(Art.Panel))g.FillRectangle(brush,0,0,190,512);
             using (var pen=new Pen(Art.Border)){g.DrawLine(pen,190,0,190,512);g.DrawLine(pen,220,427,816,427);}
             Art.Label(g,"首选项",24,25,148,40,23,Art.Text,true);
+            Art.Label(g,"启动时检查，每天一次",31,336,152,19,12,Art.Subtle);
+            Art.Label(g,"不会自动下载",31,355,152,19,12,Art.Subtle);
             Art.Label(g,gamePage?"模式标签":weaponPage?"武器标签":second?"剪辑与输出":"存储位置",219,24,590,36,21,Art.Text,true);
             Art.Label(g,gamePage?"勾选的标签会出现在「模式待确认」中。取消勾选不会更改已有标注，仍可用于筛选。":
                 weaponPage?"勾选的标签会出现在「武器待确认」中。取消勾选或删除后，已有标注仍可筛选。":

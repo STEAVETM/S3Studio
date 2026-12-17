@@ -220,6 +220,7 @@ namespace S3Studio
                     {
                         using (var center = new ProjectCenter())
                         {
+                            center.Shown += UpdateDialog.OnStartup;
                             if (center.ShowDialog() != DialogResult.OK) return 0;
                             request = center.Selection;
                         }
@@ -227,6 +228,7 @@ namespace S3Studio
                     request.Validate();
                     using (var window = new Workbench(request))
                     {
+                        if (!smoke) window.Shown += UpdateDialog.OnStartup;
                         Application.Run(window);
                         if (window.Error != null) throw new InvalidOperationException(window.Error);
                     }

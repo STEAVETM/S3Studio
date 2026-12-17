@@ -32,6 +32,35 @@ namespace S3Studio
         public Version RequiredSince { get; private set; }
         public string ReleasePage { get; private set; }
 
+        // An exclusive file handles simultaneous launches of the project centre,
+        // editor and standalone library. Only a successful read advances the clock.
+        internal static async Task<UpdateFeed> CheckStartupAsync(bool enabled, string home, Version current,
+            CancellationToken cancel, HttpMessageHandler handler = null)
+        {
+            if (!enabled) return null;
+            try
+            {
+                using (var stamp = File.Open(Path.Combine(home, "UpdateCheck.utc"), FileMode.OpenOrCreate,
+                                              FileAccess.ReadWrite, FileShare.None))
+                {
+                    var bytes = new byte[8];
+                    if (stamp.Read(bytes, 0, bytes.Length) == bytes.Length)
+                    {
+                        long last = BitConverter.ToInt64(bytes, 0), now = DateTime.UtcNow.Ticks;
+                        if (last > 0 && last <= now && now - last < TimeSpan.TicksPerDay) return null;
+                    }
+                    var feed = await ReadAsync(current, cancel, handler).ConfigureAwait(false);
+                    cancel.ThrowIfCancellationRequested();
+                    stamp.Position = 0;
+                    stamp.Write(BitConverter.GetBytes(DateTime.UtcNow.Ticks), 0, 8);
+                    stamp.SetLength(8);
+                    return feed.Latest > current ? feed : null;
+                }
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
         void Include(Release item, Version current)
         {
             if (item == null || String.IsNullOrEmpty(item.tag_name)) throw new SerializationException();
