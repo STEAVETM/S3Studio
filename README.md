@@ -2,11 +2,11 @@
 
 Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OBS 录制或已有视频中提取对局与击倒提示，按连杀和对局筛选，组成音乐粗剪，再完成多轨精剪和成片导出。
 
-[下载 Windows x64 安装包和 SHA-256 校验文件](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.21) · [使用说明](使用说明.md) · [版本记录](CHANGELOG.md) · [第三方声明](THIRD_PARTY.md)
+[下载 Windows x64 安装包和 SHA-256 校验文件](https://github.com/STEAVETM/S3Studio/releases) · [使用说明](使用说明.md) · [版本记录](CHANGELOG.md) · [第三方声明](THIRD_PARTY.md)
 
 ## 开始使用
 
-1. 校验安装包的 SHA-256，运行 `S3Studio-2.0.21-Windows-x64.exe`。安装包未签名。系统需要 .NET Framework 4.6.2+、WebView2 和 VC++ x64 运行库。
+1. 校验安装包的 SHA-256，运行 `S3Studio-2.0.22-Windows-x64.exe`。安装包未签名。系统需要 .NET Framework 4.6.2+、WebView2 和 VC++ x64 运行库。
 2. 首次启动联网准备约 335 MiB 的运行组件，预留至少 2 GB 可用空间。已有安装会先验证本机文件。使用录屏联动前请在电脑上自行安装 [OBS Studio](https://obsproject.com/download)。S3 Studio 不含 OBS，也不会代为下载或安装。剪辑已有录像无需安装 OBS。详见[依赖说明](bootstrap/README.md)。
 3. 创建工程后，在选片页导入录像，或从素材库筛选已归档的片段。也可以在工程中心单独打开素材库，直接导出到文件夹。
 4. 精剪支持 V1–V5、A1–A3 和 S1 字幕轨。可导入透明视频和图片，叠加文字、应用色度键、添加节拍触发和转场。导出前在节目监视器逐帧检查。
@@ -25,7 +25,7 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 python -B -X utf8 build.py
 ```
 
-可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。首次构建会从 NuGet 获取固定版本的 WebView2 SDK 并校验。默认在源码目录的上一级创建 `work/v2021` 和 `outputs`。安装包只包含桌面宿主、剪辑程序、识别器源码、配置、随附资源与声明。构建不需要用户工程、录屏或旧版程序。
+可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。首次构建会从 NuGet 获取固定版本的 WebView2 SDK 并校验。默认在源码目录的上一级创建 `work/v2022` 和 `outputs`。安装包只包含桌面宿主、剪辑程序、识别器源码、配置、随附资源与声明。构建不需要用户工程、录屏或旧版程序。
 
 ## 回归验证
 

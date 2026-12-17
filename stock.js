@@ -79,7 +79,7 @@ window.S3Stock={
    const all=Array.from(weapons.values()).sort((a,b)=>order.indexOf(a.family)-order.indexOf(b.family)||a.name.localeCompare(b.name,'zh-CN',{numeric:true}))
    const families=[...new Set(all.map(w=>w.family))]
    d.innerHTML='<div class="wpHeader"><h2>武器素材</h2><span>点选徽章、贴纸或图标，自动加入项目素材</span><button type="button" data-close aria-label="关闭">×</button></div>'+
-    '<div class="wpLayout"><section class="wpBrowser"><div class="wpFilters"><input type="search" aria-label="搜索武器" placeholder="搜索武器名称或简称" autocomplete="off" autofocus>'+
+    '<div class="wpLayout"><section class="wpBrowser"><div class="wpFilters"><input type="search" aria-label="搜索武器" placeholder="搜索武器" title="输入武器名称或简称" autocomplete="off" autofocus>'+
     '<select aria-label="武器类型"><option value="">全部类型</option>'+families.map(f=>'<option>'+esc(f)+'</option>').join('')+'</select></div>'+
     '<div class="wpGrid" aria-label="武器列表"></div><div class="wpCount"></div></section>'+
     '<section class="wpDetails" aria-label="当前武器素材"></section></div>'

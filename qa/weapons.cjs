@@ -3,7 +3,7 @@ const {chromium}=require(process.env.S3_PLAYWRIGHT||'playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
  const browser=await chromium.launch({headless:true,channel:'msedge',args:['--mute-audio','--no-first-run','--disable-background-networking']})
- const p=await browser.newPage({viewport:{width:1440,height:900}})
+ const p=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:Number(process.env.S3_QA_DPR||1.5)})
  const errors=[],imports=[]
  p.on('pageerror',e=>errors.push(e.stack))
  p.on('request',r=>{if(r.url().endsWith('/action')&&r.postDataJSON()?.stock)imports.push(r.postDataJSON())})
@@ -25,7 +25,28 @@ const assert=require('node:assert/strict')
  }
  const snap=async name=>{
   await modal.evaluate(d=>Promise.all([...d.querySelectorAll('.wpDetails img')].map(i=>i.decode())))
+  await modal.evaluate(d=>Promise.all([...d.querySelectorAll('.wpGrid img')].slice(0,15).map(i=>i.decode())))
   await modal.screenshot({path:name+'.png'})
+ }
+ const layout=async (name,count)=>{
+  const info=await modal.evaluate(d=>{
+   const grid=d.querySelector('.wpGrid'),cards=[...grid.querySelectorAll('[data-unit]')]
+   const rect=b=>b.getBoundingClientRect(),first=rect(cards[0])
+   const bad=[...cards,...d.querySelectorAll('.wpTiles button')].filter(b=>{
+    const box=rect(b),pic=rect(b.querySelector('img')),label=rect(b.querySelector('span'))
+    return pic.height<34||pic.top<box.top||pic.bottom>label.top||label.bottom>box.bottom+.5||
+      label.left<box.left-.5||label.right>box.right+.5||b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1
+   })
+   return {count:cards.length,firstHeight:first.height,invalid:bad.length,
+    overflow:[d,grid,d.querySelector('.wpBrowser'),d.querySelector('.wpDetails')].some(b=>b.scrollWidth>b.clientWidth+1),
+    scrollable:grid.scrollHeight>grid.clientHeight}
+  })
+  console.log(name,JSON.stringify(info))
+  if(name==='all'||name==='small')await snap(name)
+  assert.equal(info.count,count)
+  assert.equal(info.invalid,0,name+' image or label outside card')
+  assert(!info.overflow,name+' horizontal overflow')
+  if(count===220)assert(info.scrollable)
  }
  try{
   await p.goto(process.env.QA_URL)
@@ -34,6 +55,17 @@ const assert=require('node:assert/strict')
   const initial=await read()
   await open()
   assert.equal(await modal.locator('[data-unit]').count(),220)
+  for(const [width,height,name] of [[1096,730,'all'],[1440,900,'desktop'],[1024,660,'compact'],[820,550,'small'],[640,520,'stacked']]){
+   await p.setViewportSize({width,height})
+   await layout(name,220)
+  }
+  await p.setViewportSize({width:1096,height:730})
+  const cards=modal.locator('[data-unit]')
+  await cards.last().click()
+  assert.equal(await cards.last().getAttribute('aria-pressed'),'true')
+  assert(await modal.locator('.wpGrid').evaluate(g=>g.scrollTop>0))
+  await cards.first().click()
+  await p.setViewportSize({width:1440,height:900})
   await modal.locator('select').selectOption('滚筒')
   await search.fill('中刷')
   assert.equal(await modal.locator('[data-unit]').count(),3)
@@ -42,6 +74,7 @@ const assert=require('node:assert/strict')
   assert.equal(await modal.locator('.wpBlock').count(),3)
   assert.equal(await modal.locator('.wpColors').count(),0)
   assert.equal(imports.length,0)
+  await layout('filtered',3)
   await snap('roller')
   let result=await pick('.wpStars button:last-child')
   assert.equal(result.assets.length,initial.assets.length+1)
@@ -78,6 +111,7 @@ const assert=require('node:assert/strict')
   assert(await modal.evaluate(d=>[d,...d.querySelectorAll('.wpDetails,.wpGrid')].every(b=>b.scrollWidth<=b.clientWidth+1)))
   await search.fill('没有这种武器');await modal.locator('[data-reset]').click()
   assert.equal(await modal.locator('[data-unit]').count(),220)
+  await layout('reset',220)
   await p.keyboard.press('Escape')
   await p.fill('#feStockSearch','日程已更新')
   await p.click('#feStock [data-stock$="日程已更新.webm"]')
