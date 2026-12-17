@@ -9,7 +9,7 @@ function create({api,key,stamp,toast,get,button}){
  const scale=el('fePreviewScale')
  let divisor=Number(scale.value)
  const legend='实时压力  绿 · 低　黄 · 中　红 · 高　亮绿 · 已预渲染'
- const title='预渲染当前可见范围  Ctrl + Space\n'+legend
+ const title='预渲染当前可见范围  Ctrl + Space 或 Ctrl + Enter\n'+legend
  let reader,revision='',ranges=[],job=null,serial=Promise.resolve(),lastProbe=0,seq=0
  let poll=0,primeTimer=0,lookTimer=0,enabled=false,pending=false,blocked=false
  let since=0,initial=0,lastPaint=0,previous=0,due=0
@@ -90,6 +90,7 @@ function create({api,key,stamp,toast,get,button}){
   if(b<=a)return toast('可见范围内没有可渲染的画面')
   if(job?.running&&!job.auto&&job.start===a&&job.end===b){el('manage').click();return}
   blocked=false
+  toast('正在预渲染 '+stamp(a/Hz)+' – '+stamp(b/Hz)+'，可在「任务」查看进度')
   request('start',{start:a,end:b,auto:false})
  }
  function look(){

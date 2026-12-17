@@ -94,6 +94,7 @@ namespace S3Studio
                         await core.ExecuteScriptAsync("window.s3LibraryBusy()") != "false") continue;
                     if (closing) return;
                     connected = true;
+                    if (!request.Library) core.PostWebMessageAsString("preview:sync");
                     notice.Visible = false;
                     if (!request.Smoke)
                     {
@@ -293,6 +294,67 @@ namespace S3Studio
             catch (Exception) { } // Folder opening works even without Shell automation.
         }
 
+        // Some input methods consume Ctrl+Space before WebView2's DOM sees it.
+        // Reserve it only while this editor is in front and accepts shortcuts.
+        const int PreviewId = 0x5325;
+        const int WmHotkey = 0x0312;
+        const uint ControlNoRepeat = 0x4002;
+        bool wantsPreview, ownsPreview;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+        [DllImport("user32.dll")]
+        static extern bool UnregisterHotKey(IntPtr window, int id);
+
+        void SyncPreviewShortcut(bool active)
+        {
+            if (!IsHandleCreated) return;
+            bool reserve = active && wantsPreview && !closing && connected && !request.Library &&
+                           !request.Smoke && GetForegroundWindow() == Handle;
+            if (!reserve && ownsPreview)
+            {
+                UnregisterHotKey(Handle, PreviewId);
+                ownsPreview = false;
+            }
+            else if (reserve && !ownsPreview)
+            {
+                ownsPreview = RegisterHotKey(Handle, PreviewId, ControlNoRepeat, (uint)Keys.Space);
+                // If another program has reserved the chord, leave its binding alone.
+                if (!ownsPreview) view.CoreWebView2.PostWebMessageAsString("preview:unavailable");
+            }
+        }
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            SyncPreviewShortcut(true);
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            SyncPreviewShortcut(false);
+            base.OnDeactivate(e);
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            SyncPreviewShortcut(false);
+            ownsPreview = false;
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmHotkey && m.WParam.ToInt32() == PreviewId)
+            {
+                if (ownsPreview && !closing && connected && GetForegroundWindow() == Handle &&
+                    view.CoreWebView2 != null && engine.SameOrigin(view.CoreWebView2.Source))
+                    view.CoreWebView2.PostWebMessageAsString("preview:run");
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
         void MessageFromWorkbench(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (closing || !connected || !engine.SameOrigin(e.Source) ||
@@ -300,6 +362,12 @@ namespace S3Studio
             string command;
             try { command = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
+            if (command == "preview:on" || command == "preview:off")
+            {
+                wantsPreview = command == "preview:on";
+                SyncPreviewShortcut(true);
+                return;
+            }
             if (command != null && command.StartsWith("focusExport:", StringComparison.Ordinal))
             {
                 FocusExport(command.Substring("focusExport:".Length));
@@ -396,6 +464,7 @@ namespace S3Studio
         {
             if (closing) return;
             closing = true;
+            SyncPreviewShortcut(false);
             monitor.Stop();
             notice.Text = request.Library ? "正在关闭素材库…" : "正在关闭工程…";
             notice.Visible = true;
@@ -424,6 +493,7 @@ namespace S3Studio
             if (disposing)
             {
                 closing = true;
+                SyncPreviewShortcut(false);
                 monitor.Dispose();
                 engine.Dispose();
             }

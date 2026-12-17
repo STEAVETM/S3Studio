@@ -3269,7 +3269,7 @@ function syncOptions(){
 }
 function help(){
  const commands=[
-  ['Ctrl + Space','预渲染当前可见时间范围。在「任务」中查看进度或取消。'],
+  ['Ctrl + Space','预渲染当前可见时间范围。也可按 Ctrl + Enter。在「任务」中查看进度或取消。'],
   ['压力色带','绿为低压力，黄为中压力，红为高压力，亮绿为已预渲染。'],
   ['空格','播放或暂停当前监视器'],['J / K / L','倒放浏览（静音） / 暂停 / 正放'],['← / →','前后 1 帧，按住 Shift 移动 5 帧'],['↑ / ↓','主轨上一个或下一个剪辑点'],
   ['I / O','设置源素材入点或出点'],[', / .','在最近的剪辑点插入 / 追加到主轨末尾'],['F','在源监视器中匹配所选片段'],['V / C / S','选择工具 / 剃刀 / 切换吸附'],
@@ -3562,6 +3562,51 @@ root.addEventListener('click',e=>{
  if(action){by('Menu').hidden=true;run(action,e)}
 })
 document.addEventListener('pointerdown',e=>{if(!root.contains(e.target))by('Menu').hidden=true})
+// The OS shortcut and normal key events share one route. An IME can emit
+// VK_PROCESSKEY instead of a space; only trust the physical code outside inputs.
+const hostKeys=window.chrome?.webview
+let registeredScope=false,shortcutWarning=false,previousShortcut=null
+function acceptsPreview(){
+ return enabled()&&!document.querySelector('dialog[open]')&&!S3Keys.typing(document.activeElement)
+}
+function syncShortcut(force=false){
+ if(!hostKeys)return
+ const accept=acceptsPreview()&&document.hasFocus()
+ if(force||registeredScope!==accept){
+  registeredScope=accept
+  hostKeys.postMessage(accept?'preview:on':'preview:off')
+ }
+}
+function previewShortcut(source){
+ const now=performance.now()
+ if(previousShortcut&&source!==previousShortcut.source&&now-previousShortcut.time<250)return
+ previousShortcut={source,time:now}
+ preview.manual()
+}
+if(hostKeys?.addEventListener){
+ hostKeys.addEventListener('message',e=>{
+  if(e.data==='preview:sync')syncShortcut(true)
+  if(e.data==='preview:run'&&document.hasFocus()&&acceptsPreview())previewShortcut('host')
+  if(e.data==='preview:unavailable'&&!shortcutWarning&&acceptsPreview()){
+   shortcutWarning=true
+   toast('Ctrl + Space 暂不可用，按 Ctrl + Enter 也能预渲染')
+  }
+ })
+ const sync=()=>syncShortcut()
+ window.addEventListener('focus',sync)
+ window.addEventListener('blur',sync)
+ document.addEventListener('focusin',sync,true)
+ document.addEventListener('focusout',()=>queueMicrotask(sync),true)
+ new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
+}
+window.addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey)return
+ const space=e.code==='Space'||e.key===' '||e.keyCode===32
+ if(!space&&(e.key!=='Enter'||S3Keys.writing(e)))return
+ if(!acceptsPreview()||S3Keys.typing(e.target))return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(!e.repeat)previewShortcut('keyboard')
+},true)
 document.addEventListener('keydown',e=>{
  if(picking&&e.key==='Escape'){picking='';by('Output').classList.remove('fePicking');return}
  if(!enabled()||e.isComposing||e.keyCode===229||document.querySelector('dialog[open]'))return
@@ -3585,11 +3630,6 @@ document.addEventListener('keydown',e=>{
   transform=false;run('pointer');redrawMedia();return
  }
  if(!project||busy||drag)return
- if(ctrlKey&&!e.shiftKey&&!e.altKey&&(k===' '||e.code==='Space')){
-  e.preventDefault();e.stopImmediatePropagation()
-  if(!e.repeat)preview.manual()
-  return
- }
  const actions=ctrlKey?{z:e.shiftKey?'redo':'undo',y:'redo',k:'split',c:'copy',v:e.altKey?'pasteEffects':'paste'}:
   {s:'snap',v:'pointer',c:'razor',f:'match',i:'markA',o:'markZ',q:'trimIn',w:'trimOut',delete:'delete',backspace:'delete',
    arrowup:'back',arrowdown:'forward','\\':'fit','+':'zoomIn','=':'zoomIn','-':'zoomOut','?':'help',',':'insert'}
@@ -3611,6 +3651,7 @@ function open(){
  mode='fine';document.body.classList.remove('cut');document.body.classList.add('fine')
  markWorkspace('fineMode')
  epoch++;root.hidden=false;peakAbort=new AbortController()
+ syncShortcut()
  roughRevision=db.editRevision;mediaRevision=db.mediaRevision
  makePlayers();fetchEffects();focusPanel('program')
  api('cover',{action:'status'}).then(showCoverStatus).catch(e=>toast('读取封面失败 · '+e.message))
@@ -3624,6 +3665,7 @@ function close(){
  epoch++
  dragEnd(null,true);pause()
  root.hidden=true;document.body.classList.remove('fine')
+ syncShortcut();previousShortcut=null
  by('Dialog').close();by('Menu').hidden=true;expand()
  cancelAnimationFrame(drawFrame);cancelAnimationFrame(navFrame);cancelAnimationFrame(binFrame)
  cancelAnimationFrame(viewportFrame)

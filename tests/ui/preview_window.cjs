@@ -8,7 +8,7 @@ const assert=require('node:assert/strict')
   const p=await browser.newPage({viewport:{width:1440,height:900}})
   p.setDefaultTimeout(15000)
   const errors=[],manual=[]
-  p.on('pageerror',e=>errors.push(e.message))
+  p.on('pageerror',e=>{console.error(e.stack);errors.push(e.message)})
   p.on('request',r=>{
    if(!r.url().endsWith('/action'))return
    const q=r.postDataJSON()
@@ -16,17 +16,42 @@ const assert=require('node:assert/strict')
   })
   const click=a=>p.click('#fineRoot [data-action="'+a+'"]')
   const ready=()=>p.waitForFunction(()=>fine.ready()&&fine.view(true).settled&&!fine.saving())
-  const complete=()=>p.waitForFunction(()=>$('previewEta').textContent==='已完成'&&$('previewProgress').value>0)
+  const complete=()=>p.waitForFunction(()=>!$('previewTask').hidden&&$('previewEta').textContent==='已完成'&&$('previewProgress').value>0)
+  await p.addInitScript(()=>{
+   const bridge=new EventTarget()
+   window.qaScopes=[]
+   bridge.postMessage=msg=>{if(msg.startsWith('preview:'))window.qaScopes.push(msg)}
+   window.chrome??={}
+   Object.defineProperty(window.chrome,'webview',{value:bridge})
+   window.hostRun=()=>bridge.dispatchEvent(new MessageEvent('message',{data:'preview:run'}))
+  })
+  const scope=expected=>p.waitForFunction(s=>window.qaScopes.at(-1)===s,expected)
   await p.goto(process.env.QA_URL)
   await p.waitForFunction(()=>document.documentElement.dataset.desktopReady==='1'&&db.jobs.length===3)
-  await p.click('#fineMode');await ready()
+  await p.click('#fineMode');await ready().catch(async e=>{
+   console.error(await p.evaluate(()=>[window.qaScopes,$('toast').textContent,document.hasFocus(),typeof fine]))
+   throw e
+  })
   const revision=await p.evaluate(()=>fine.revision())
   await p.evaluate(()=>fine.control({time:0}))
   await click('fit');await click('zoomIn')
-  await p.focus('#feTC');await p.keyboard.press('Control+Space')
+  await scope('preview:on')
+  await p.focus('#feTC');await scope('preview:off')
+  await p.evaluate(()=>hostRun())
+  await p.keyboard.press('Control+Space');await p.keyboard.press('Control+Enter')
   assert.equal(manual.length,0)
   await p.press('#feTC','Escape')
-  await p.keyboard.press('Control+Space')
+  // VK_PROCESSKEY (229) still carries the physical Space code on some IMEs.
+  await scope('preview:on')
+  assert(await p.evaluate(()=>{
+   const chord=repeat=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{
+    bubbles:true,cancelable:true,ctrlKey:true,key:'Process',keyCode:229,code:'Space',isComposing:true,repeat
+   }))
+   const handled=!chord(false)
+   chord(true)
+   hostRun()
+   return handled
+  }), 'the IME-marked Ctrl+Space was ignored')
   await p.waitForFunction(()=>$('previewProgress').value>0&&!$('previewTask').hidden)
   assert.equal(manual.length,1)
   assert.equal(manual[0].start,0)
@@ -34,6 +59,11 @@ const assert=require('node:assert/strict')
   assert(!await p.evaluate(()=>fine.view().playing))
   await p.click('#manage')
   await p.waitForSelector('#tasks[open] #previewTask')
+  await scope('preview:off')
+  await p.evaluate(()=>hostRun())
+  await p.keyboard.press('Control+Space')
+  await p.keyboard.press('Control+Enter')
+  assert.equal(manual.length,1)
   const amount=await p.evaluate(()=>$('previewProgress').value)
   assert(await p.locator('#fePressure .feLoad-ready').count())
   if(await p.isVisible('#previewCancel')){
@@ -47,6 +77,18 @@ const assert=require('node:assert/strict')
   const after=await p.evaluate(()=>[fine.revision(),$('previewProgress').value,
    parseFloat(document.querySelector('#fePressure .feLoad-ready').style.width)])
   assert.deepEqual(after,[revision,270,100])
+  await scope('preview:on')
+  for(const input of ['Control+Space','host']){
+   await p.waitForTimeout(300)
+   const prior=manual.length
+   const sent=p.waitForRequest(r=>r.url().endsWith('/action')&&r.postDataJSON().op==='preview'&&r.postDataJSON().action==='start'&&!r.postDataJSON().auto)
+   if(input==='host')await p.evaluate(()=>hostRun())
+   else await p.keyboard.press(input)
+   await sent
+   await complete()
+   assert.equal(manual.length,prior+1)
+   assert(!await p.evaluate(()=>fine.view().playing))
+  }
   await click('fit')
   assert.equal(await p.evaluate(()=>parseFloat(document.querySelector('#fePressure .feLoad-ready').style.width)),50)
   await p.evaluate(()=>fine.control({time:1.1}))
@@ -74,7 +116,11 @@ const assert=require('node:assert/strict')
   await click('zoomIn')
   await p.selectOption('#fePreviewScale','4')
   await p.waitForFunction(()=>!document.querySelector('#fePressure .feLoad-ready'))
-  await click('prerender');await complete()
+  await Promise.all([
+   p.waitForRequest(r=>r.url().endsWith('/action')&&r.postDataJSON().op==='preview'&&r.postDataJSON().action==='start'&&r.postDataJSON().divisor===4&&!r.postDataJSON().auto),
+   p.keyboard.press('Control+Enter')
+  ])
+  await complete()
   assert.equal(manual.at(-1).divisor,4)
   await p.evaluate(()=>fine.control({time:1.1}));await ready()
   await p.evaluate(()=>fine.control({transport:'play'}))
