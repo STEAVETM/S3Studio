@@ -2,7 +2,7 @@
 
 Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OBS 录制或已有视频中提取对局与击倒提示，按连杀和对局筛选，组成音乐粗剪，再完成多轨精剪和成片导出。
 
-[下载 Windows x64 安装包和 SHA-256 校验文件](https://github.com/STEAVETM/S3Studio/releases) · [使用说明](使用说明.md) · [版本记录](CHANGELOG.md) · [第三方声明](THIRD_PARTY.md)
+[下载 Windows x64 安装包和 SHA-256 校验文件](https://github.com/STEAVETM/S3Studio/releases) · [使用说明](docs/使用说明.md) · [剪辑工作流](docs/剪辑工作流.md) · [版本记录](CHANGELOG.md) · [第三方声明](THIRD_PARTY.md)
 
 ## 开始使用
 
@@ -15,7 +15,21 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 
 从项目移除素材时，时间轴上的片段、效果和关键帧会保留。若预览显示「素材缺失」，点击「处理」可恢复素材或重新链接普通导入文件。工程管理的录像、配乐和字幕请放回原位置。导出前需恢复缺失引用或移除对应的时间轴片段。
 
-通过 [MCP 接入](MCP接入.md)，Agent 可以连接已授权的窗口，或在限定的工作目录独立执行后台任务。使用后台模式前先完成运行环境准备。
+通过 [MCP 接入](docs/MCP接入.md)，Agent 可以连接已授权的窗口，或在限定的工作目录独立执行后台任务。使用后台模式前先完成运行环境准备。
+
+## 仓库结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `src/backend/` | Python 服务、工程管理、选片、渲染和 MCP 接口 |
+| `src/ui/` | 工作台与素材库页面，脚本和样式分别放在 `scripts/` 和 `styles/` |
+| `src/assets/` | 转场和弹窗图像、音频降噪组件 |
+| `native/`、`bootstrap/` | Windows 桌面宿主、安装脚本和首次启动时的依赖准备 |
+| `engine/`、`model/`、`inference/` | 对局与击倒识别、模型转换和补帧模型 |
+| `stock/`、`fonts/`、`licenses/` | 内置素材、字体和许可文件 |
+| `docs/`、`tests/` | 用户文档、Python 回归测试和 `tests/ui/` 下的界面测试 |
+
+从仓库根目录运行 `build.py`。构建时会把 `src/` 下的程序文件按原文件名放入安装目录，现有 MCP 命令和启动路径保持不变。
 
 ## 从源码构建
 
@@ -29,16 +43,17 @@ python -B -X utf8 build.py
 
 ## 回归验证
 
-安装并完成运行环境准备后，用安装目录的 Python 运行源码中的测试。建议在空白测试目录操作。
+`test_layout.py` 直接检查源码目录、文档链接和打包清单。其余示例会加载 `$stage` 里的程序和依赖。验证本地修改时，请将 `$stage` 指向本次构建且已完成运行环境准备的测试副本。
 
 ```powershell
 $stage = Join-Path $env:LOCALAPPDATA 'Programs\S3Studio2'
-& "$stage\runtime\python.exe" -I -B -X utf8 test_captions16.py $stage
-& "$stage\runtime\python.exe" -I -B -X utf8 test_visual16.py $stage
-& "$stage\runtime\python.exe" -I -B -X utf8 test_missing_media.py $stage
+python -B -X utf8 tests/test_layout.py
+& "$stage\runtime\python.exe" -I -B -X utf8 tests/test_captions16.py $stage
+& "$stage\runtime\python.exe" -I -B -X utf8 tests/test_visual16.py $stage
+& "$stage\runtime\python.exe" -I -B -X utf8 tests/test_missing_media.py $stage
 ```
 
-部分测试使用 Node.js。界面回归还需本机 Edge、Playwright 以及指向 Playwright 模块的环境变量 S3_PLAYWRIGHT。运行 `qa/effects_check.py` 时传入安装目录、独立临时目录和 `--edition`。
+部分测试使用 Node.js。界面回归还需本机 Edge、Playwright 以及指向 Playwright 模块的环境变量 S3_PLAYWRIGHT。运行 `tests/ui/effects_check.py` 时传入安装目录、独立临时目录和 `--edition`。
 
 ## 许可和素材
 

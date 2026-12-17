@@ -27,8 +27,18 @@ HASHES = {
     'rnnoise.wasm': 'b3b67c9eae8f0791aad468c708659e0850bb37b0fb9c8a8666f2d7b0b6869bc4',
 }
 RUNTIME_LISTS = ('bootstrap/legacy.sha256', 'bootstrap/runtime.sha256')
+# The native host, MCP entry points and local HTTP server use the same flat
+# application directory as previous releases. Only the source tree is grouped.
+APP_FOLDERS = {
+    'src/backend': {'.py'},
+    'src/ui': {'.html'},
+    'src/ui/scripts': {'.js'},
+    'src/ui/styles': {'.css'},
+    'src/assets': {'.png', '.wasm', '.txt'},
+}
 REQUIRED = {
     *HASHES, *RUNTIME_LISTS, 'LICENSE', 'THIRD_PARTY.md', 'rnnoise.LICENSE.txt',
+    'README.md', 'CHANGELOG.md', 'docs/使用说明.md', 'docs/剪辑工作流.md', 'docs/MCP接入.md',
     'app.py', 'library_host.py', 'mcp_server.py', 'index.html', 'library.html',
     'engine/markers.ts', 'engine/live_next/feed_hint.ts', 'engine/zh-hud.npy',
     'engine/package-lock.json', 'engine/package.json', 'engine/deno.json', 'engine/LICENSE',
@@ -66,14 +76,20 @@ def nsis(explicit):
     raise FileNotFoundError('Install NSIS 3 from https://nsis.sourceforge.io/Download or pass --nsis PATH_TO_MAKENSIS.EXE')
 
 
-def collect():
-    paths = {rel: SRC / rel for rel in REQUIRED}
-    for file in SRC.iterdir():
-        if (file.is_file() and file.suffix in {'.py', '.css', '.html', '.js', '.md'}
-                and not file.name.startswith('test_')
-                and file.name not in {'build.py', 'github_build.py', 'verify.py'}):
+def collect_sources():
+    paths = {name: SRC / name for name in ('LICENSE', 'README.md', 'CHANGELOG.md',
+                                           'THIRD_PARTY.md', 'inference/rife425.onnx')}
+    reserved = {name.casefold() for name in (*paths, *NATIVE)}
+    for folder, extensions in APP_FOLDERS.items():
+        for file in (SRC / folder).iterdir():
+            if not file.is_file() or file.suffix.lower() not in extensions:
+                continue
+            if file.name.startswith('test_') or file.name.casefold() in reserved:
+                raise ValueError('Unexpected or duplicate application file ' + str(file))
+            reserved.add(file.name.casefold())
             paths[file.name] = file
     for folder, extensions in {
+            'docs': {'.md'},
             'stock': {'.webm', '.png', '.json'},
             'fonts': {'.otf', '.ttf', '.json'},
             'licenses': {'.txt', '.md', '.json', ''},
@@ -84,13 +100,21 @@ def collect():
             rel = file.relative_to(SRC)
             if not file.is_file() or '__pycache__' in rel.parts or 'node_modules' in rel.parts:
                 continue
-            if file.suffix.lower() in extensions:
+            if file.suffix.lower() in extensions or rel.as_posix() in REQUIRED:
                 paths[rel.as_posix()] = file
                 count += 1
             elif folder in {'stock', 'fonts', 'licenses'}:
                 raise ValueError('Check source asset ' + str(file))
         if not count:
             raise FileNotFoundError('Missing source directory ' + folder)
+    missing = REQUIRED.difference(paths)
+    if missing:
+        raise ValueError('Missing application files: ' + ', '.join(sorted(missing)))
+    return paths
+
+
+def collect():
+    paths = collect_sources()
     for name in NATIVE:
         paths[name] = WORK / 'native/dist' / name
     for rel, file in paths.items():
@@ -105,7 +129,8 @@ def uninstall_manifest(paths):
     # Enumerate only known installed files. Preserve unrelated files and user data.
     names = set(paths) | {'.runtime-ready', 'bootstrap.log', 'vc_redist.x64.exe',
                           'MicrosoftEdgeWebview2Setup.exe', '组件与构建.md', '剪辑工作流.md',
-                          '精剪架构与接口.md', '架构与需求.md', 'build.py', 'setup.nsi'}
+                          '使用说明.md', 'MCP接入.md', '精剪架构与接口.md', '架构与需求.md',
+                          'build.py', 'setup.nsi'}
     for name in RUNTIME_LISTS:
         for row in paths[name].read_text(encoding='utf8').splitlines():
             digest, relative = row.split('  ', 1)
@@ -142,7 +167,7 @@ def stage():
         if manifest[rel] != sha(file):
             raise IOError('Staging failed ' + rel)
     (BUILD / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding='utf8')
-    shutil.copyfile(SRC / 'setup.nsi', BUILD / 'setup.nsi')
+    shutil.copyfile(SRC / 'native/setup.nsi', BUILD / 'setup.nsi')
     (BUILD / 'native').mkdir(exist_ok=True)
     shutil.copyfile(WORK / 'native/S3Studio2.ico', BUILD / 'native/S3Studio2.ico')
     print(len(paths), 'files staged at', STAGE, flush=True)

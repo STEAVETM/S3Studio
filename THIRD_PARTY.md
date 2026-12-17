@@ -58,7 +58,7 @@ FFmpeg 授权随编译选项变化，参见 [FFmpeg 官方说明](https://ffmpeg
 - 「日程已更新」和「鱿鱼旋转」参考 AAA南昌拌粉瓦罐汤眼师傅的[两款转场演示](https://xhslink.com/o/2FEjxneELQ6)，「墨水幕帘」参考[同一作者的幕帘演示](https://xhslink.com/o/4N5B6FvrjPG)。制作时使用了演示中的底板、蒙版和纹理，并重新排字或计算运动。此前保存的第一篇作者说明允许免费二创并禁止收费，第二篇说明允许免费使用。
 - 「连接已中断」和「发生连接错误」按提供的游戏截图排版。中文使用 DFPZongYiW7-GB，英文使用 Splatoon2（BlitzMain），参见[字体参考](https://github.com/North-West-Wind/splatoon3-fonts/tree/main/Decrypted)。这两份画面仅包含渲染结果。
 - `stock/斯普拉遁 3/` 中的三段弹窗和「鱿鱼旋转 · 黑场」以相应 PNG 和旧版蒙版算法生成 1080p60 透明 WebM。文件格式转换不改变原素材的权利归属。
-- `ink-map.png`、`hit-rays.png` 分别用于墨水划像和命中光效。`engine/zh-hud.npy` 是简中提示文字的辅助定位模板。
+- `ink-map.png`、`hit-rays.png` 分别用于墨水划像和命中光效。核验清单中的文件名以安装目录为基准，七张效果图的源文件位于 `src/assets/`。`engine/zh-hud.npy` 是简中提示文字的辅助定位模板。
 
 游戏图案、截图、字形和商标的权利归相应权利人。项目的代码许可不为这些资源另行授予商业使用或独立再分发的权利。个人目录中自行添加的素材由使用者管理。
 
