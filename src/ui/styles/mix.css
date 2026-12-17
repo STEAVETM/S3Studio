@@ -41,6 +41,9 @@
 #renderFolder:last-child{margin-bottom:0}
 #delivery select{min-width:108px}
 #delivery .row{gap:15px}
+#deliveryCover:not([hidden]){display:flex;gap:12px;align-items:center;margin:12px 0;padding:9px 11px;background:#1b1e24;border:1px solid #414652;border-radius:8px;font-size:12px;line-height:1.6;color:#bbc4d2}
+#deliveryCover b{font-size:13px;color:#e8ecf4}
+#deliveryCover img{width:96px;aspect-ratio:16/9;object-fit:contain;flex:none;border-radius:4px;background:#0a0a0a}
 #agent.authorized{font-weight:600}
 #sound{min-width:46px}
 @media(max-height:800px){

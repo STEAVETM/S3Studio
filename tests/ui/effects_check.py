@@ -14,6 +14,9 @@ from project import Project
 if '--fixture' in sys.argv:
     sys.argv.remove('--fixture')
     assert Path(os.environ['S3STUDIO2_HOME']).resolve().parent.parent==base
+    if os.environ.get('S3_TEST_COVER')=='1':
+        assert Path.cwd().resolve().parent==base
+        app.dialog=lambda kind: (str(Path.cwd()/'封面图.png'),) if kind=='cover' else ()
     app.main()
     sys.exit(0)
 def ff(*args):
@@ -73,6 +76,9 @@ with tempfile.TemporaryDirectory(dir=base) as where:
     sequence.change(db,dict(action='edit',title='设置测试素材',revision=data['revision'],ops=clips))
     db.db.close();project.close()
     ready=tmp/'ready.json'
+    if '--cover' in sys.argv:
+        os.environ['S3_TEST_COVER']='1'
+        shutil.copyfile(tmp/'插图.png',tmp/'封面图.png')
     if '--obs' in sys.argv:
         os.environ['APPDATA']=str(tmp/'testhome'/'roaming')
     server=subprocess.Popen([sys.executable,'-I','-B','-X','utf8',str(Path(__file__).resolve()),str(stage),str(base),'--fixture','--smoke','--project',str(project_path),
@@ -97,6 +103,7 @@ with tempfile.TemporaryDirectory(dir=base) as where:
         if '--missing-media' in sys.argv:check='missing_media.cjs'
         if '--obs' in sys.argv:check='obs_external.cjs'
         if '--weapons' in sys.argv:check='weapons.cjs'
+        if '--cover' in sys.argv or '--shortcuts' in sys.argv:check='cover.cjs'
         proc=subprocess.run(['node',str(scripts/check),*sys.argv[1:]],cwd=base,
            env={**os.environ,'QA_URL':data['url'],'QA_FIXTURE':str(tmp)},creationflags=0x08000000,
            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8')

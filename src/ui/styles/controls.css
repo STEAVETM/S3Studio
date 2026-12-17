@@ -5,7 +5,11 @@
  --control:#3b3b40; --control-hover:#4c4c52; --control-stroke:#ffffff1c;
  --chrome:#26262a; --line:#414147; --quiet:#b2b3bd;
 }
-button {user-select:none; -webkit-user-select:none}
+/* Use native selection only for editing fields, including read-only snippets. */
+body,body * {-webkit-user-select:none!important;user-select:none!important}
+body :is(input:not([type=button],[type=checkbox],[type=radio],[type=range],[type=color],[type=submit],[type=reset],[type=file],[type=image]),textarea,[contenteditable=true],[contenteditable=true] *) {
+ -webkit-user-select:text!important;user-select:text!important
+}
 button:disabled {cursor:default}
 button svg {pointer-events:none}
 :is(button, input, select, textarea, summary, [tabindex]):focus-visible,

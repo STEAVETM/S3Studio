@@ -51,6 +51,12 @@ body.fine header>.row:first-child:after{content:"剪辑工作区";margin-left:7p
 .feFocused .feBar>b,.feSequence .feBar>b{border-color:var(--blue)}
 .feName{overflow:hidden;min-width:0;flex:1;white-space:nowrap;text-overflow:ellipsis}
 .feBar .feName{font-size:11px;color:#afb2bb;margin-left:3px}
+#fineRoot #feCover{color:#aed5ff;white-space:nowrap}
+#feCover img{width:29px;height:17px;object-fit:contain;border:1px solid #577aa6;border-radius:3px;background:#0a0b0e}
+#feCover.feHasCover svg{display:none}
+#fePgm .feBar{container-type:inline-size}
+@container (max-width:315px){#feCover svg,#feCover img{display:none}#fineRoot #feCover{padding:0 3px}}
+@container (max-width:240px){#fePgm .feBar>b{display:none}}
 .feNote{color:#acaeb9;padding:10px 12px;line-height:1.8}
 .feBin{grid-template-rows:auto 37px minmax(0,1fr) 31px}
 .feSearch{display:flex;gap:4px;margin:6px 8px;align-items:center;background:#17181c;color:#92949d;border:1px solid #404047;border-radius:3px;padding-left:6px}

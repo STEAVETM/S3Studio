@@ -1,0 +1,144 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net.Http;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace S3Studio
+{
+    internal sealed class UpdateDialog : Form
+    {
+        static readonly Version Current = new Version(Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+        readonly float scale;
+        readonly Label status, detail;
+        readonly ActionButton action;
+        CancellationTokenSource checking;
+        string releasePage;
+
+        public static void Check(Form owner, float scale)
+        {
+            using (var dialog = new UpdateDialog(scale)) dialog.ShowDialog(owner);
+        }
+
+        UpdateDialog(float scale)
+        {
+            this.scale = scale;
+            Text = Program.Product + "   ·   检查更新";
+            Program.Theme(this);
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Art.Canvas;
+            DoubleBuffered = true;
+            ClientSize = new Size(P(488), P(262));
+            Caption(Program.Product, 83, 20, 20, Art.Text, true);
+            Caption("当前版本  " + Current, 84, 49, 13, Art.Subtle);
+            status = Caption("正在检查更新…", 25, 96, 19, Art.Blue, true);
+            detail = Caption("正在从 GitHub 获取正式版信息。", 26, 130, 14, Art.Subtle);
+            Caption("不会自动下载或安装。", 26, 164, 13, Art.Subtle);
+            var close = ButtonAt("关闭", 224, 96);
+            close.DialogResult = DialogResult.Cancel;
+            CancelButton = close;
+            action = ButtonAt("查看发布页", 326, 138);
+            action.Primary = true;
+            action.Visible = false;
+            action.Click += delegate {
+                if (releasePage == null) StartCheck();
+                else
+                {
+                    try { Process.Start(new ProcessStartInfo(releasePage) { UseShellExecute = true }); }
+                    catch (System.ComponentModel.Win32Exception)
+                    {
+                        MessageBox.Show(this, "无法打开浏览器。可手动访问以下地址。\n" + releasePage,
+                            Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                }
+            };
+            Shown += delegate { StartCheck(); };
+            FormClosed += delegate { if (checking != null) checking.Cancel(); };
+        }
+
+        int P(int n) { return (int)Math.Round(n * scale); }
+
+        Label Caption(string text, int x, int y, int size, Color ink, bool bold = false)
+        {
+            var label = new Label { Text = text, Bounds = new Rectangle(P(x), P(y), P(466-x), P(29)),
+                TextAlign = ContentAlignment.MiddleLeft, ForeColor = ink, AutoEllipsis = true,
+                Font = new Font("Microsoft YaHei UI", size * scale, bold ? FontStyle.Bold : FontStyle.Regular,
+                                GraphicsUnit.Pixel) };
+            Controls.Add(label);
+            return label;
+        }
+
+        ActionButton ButtonAt(string text, int x, int width)
+        {
+            var button = new ActionButton { Text = text, ScaleUnit = scale, BackColor = Art.Canvas,
+                Bounds = new Rectangle(P(x), P(198), P(width), P(44)) };
+            Controls.Add(button);
+            return button;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Art.Prepare(e.Graphics, scale);
+            Art.Brand(e.Graphics, 28, 25);
+            using (var line = new Pen(Art.Border, 1 / scale)) e.Graphics.DrawLine(line, 28, 86, 460, 86);
+        }
+
+        async void StartCheck()
+        {
+            if (checking != null) return;
+            action.Visible = false;
+            status.Text = "正在检查更新…";
+            status.ForeColor = Art.Blue;
+            detail.Text = "正在从 GitHub 获取正式版信息。";
+            UpdateFeed feed = null;
+            string error = null;
+            using (checking = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+            {
+                var token = checking.Token;
+                try { feed = await Task.Run(() => UpdateFeed.ReadAsync(Current, token), token); }
+                catch (OperationCanceledException) { error = "连接 GitHub 超时，请稍后重试。"; }
+                catch (InvalidDataException ex) { error = ex.Message; }
+                catch (HttpRequestException) { error = "无法连接 GitHub，请检查网络后重试。"; }
+                catch (Exception) { error = "无法读取版本信息，请稍后重试。"; }
+                finally { checking = null; }
+            }
+            if (!IsDisposed && Visible) ShowResult(feed, error);
+        }
+
+        void ShowResult(UpdateFeed feed, string error)
+        {
+            if (error != null)
+            {
+                status.Text = "检查更新失败";
+                status.ForeColor = Art.Text;
+                detail.Text = error;
+                action.Text = "重新检查";
+                action.Visible = true;
+            }
+            else if (feed.Latest <= Current)
+            {
+                status.Text = "暂无可用更新";
+                detail.Text = "GitHub 最新正式版为 " + feed.Latest + "。";
+            }
+            else
+            {
+                bool required = feed.RequiredSince != null;
+                status.Text = (required ? "必要更新" : "可选更新") + "   ·   " + feed.Latest;
+                if (required) status.ForeColor = Color.FromArgb(255, 189, 112);
+                detail.Text = required
+                    ? feed.RequiredSince + " 包含重大问题修复，建议尽快升级到最新版。"
+                    : "新版提供新功能或常规改进，可按需升级。";
+                releasePage = feed.ReleasePage;
+                action.Text = "查看发布页";
+                action.Visible = true;
+            }
+        }
+    }
+}

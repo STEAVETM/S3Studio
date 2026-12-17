@@ -7,7 +7,7 @@
  const button=document.getElementById('preferences')
  if(button)button.addEventListener('click',open)
  document.addEventListener('keydown',e=>{
-   if(e.ctrlKey&&e.key===','&&!e.repeat){
+   if(!S3Keys.writing(e)&&e.ctrlKey&&e.key===','&&!e.repeat){
      e.preventDefault();e.stopImmediatePropagation();open()
    }
  },true)

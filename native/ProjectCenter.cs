@@ -78,6 +78,12 @@ namespace S3Studio
                 if (key == "add") g.DrawLine(p, 10, 3, 10, 17);
                 if (key == "chevron")
                     g.DrawLines(p, new[]{new Point(5,8), new Point(10,13), new Point(15,8)});
+                if (key == "update")
+                {
+                    g.DrawArc(p, 3, 3, 14, 14, -45, 270);
+                    g.DrawLines(p, new[] {new Point(11,5), new Point(16,5), new Point(16,0)});
+                    g.DrawLines(p, new[] {new Point(7,10), new Point(9,12), new Point(13,8)});
+                }
                 if (key == "tag" || key == "modes")
                 {
                     if (key == "tag")
@@ -263,6 +269,7 @@ namespace S3Studio
             migrate = Add("迁移旧版工程", 20, 215, 240, 48, () => CreatePage(true), "copy");
             migrate.Quiet = true;
             Add("素材库", 20, 290, 240, 48, OpenLibrary, "media", false, "Ctrl+L").Quiet = true;
+            Add("检查更新", 20, 372, 240, 48, () => UpdateDialog.Check(this, scale), "update").Quiet = true;
             Add("关于与第三方许可", 20, 425, 240, 48, ShowLicenses, "open").Quiet = true;
             Add("首选项", 20, 490, 240, 48, EditPreferences, "settings", false, "Ctrl+,").Quiet = true;
             for (int i = 0; i < rows.Length; i++)

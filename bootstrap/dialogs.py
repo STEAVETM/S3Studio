@@ -12,6 +12,6 @@ def choose(kind, directory, shared):
                             cwd=root, creationflags=subprocess.CREATE_NO_WINDOW,
                             stdout=subprocess.PIPE, encoding='utf-8-sig', check=True)
     paths = json.loads(result.stdout)
-    if kind in ('fine', 'file'):
+    if kind in ('fine', 'file', 'cover'):
         return tuple(paths)
     return paths[0] if paths else ''

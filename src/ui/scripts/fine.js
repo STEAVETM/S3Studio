@@ -112,6 +112,7 @@ function layout(){
  btn('sourcePrev','源上一帧','prev')+btn('sourcePlay','试听或播放源素材','play')+btn('sourceNext','源下一帧','next')+gap+
  '<select id="feTarget" aria-label="插入目标轨道"></select>'+btn('insert','插入到目标轨道，V1 在当前镜头之前 / 之后的最近剪辑点插入，其他轨道从播放头开始','plus','插入','feText feBlue')+'</div></section>'+
  '<section class="fePanel feMonitor feFocused" id="fePgm" aria-label="节目监视器"><div class="feBar">'+titleHtml('节目监视器','ProgramName')+
+ '<button type="button" class="feBtn feText" id="feCover" data-action="cover" aria-haspopup="dialog" title="编辑视频封面"><img alt="" hidden><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55"><rect x="2" y="3" width="16" height="14" rx="2"/><circle cx="7" cy="8" r="1.35"/><path d="m3 15 4-4 3 3 3-5 5 6"/></svg><span>封面编辑</span></button>'+
  btn('transform','直接在画面上拖动位置或缩放','move')+btn('solo','切换单 / 双监视器','','单屏','feText')+btn('pgmExpand','最大化节目监视器  `','full')+'</div>'+
  '<div id="feProgramScreen" class="feScreen"><div id="feOutput"><div id="feMainLayer"></div><div id="feOverlayLayer"></div><img id="feWarmPoster" hidden alt=""><div id="feBox" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b title="旋转 · Shift 吸附 15°" data-rotate></b></div></div><div class="feEmpty" id="feProgramHint"></div><span id="feMediaError" hidden></span></div>'+
  '<div class="feRow feSourceTimes"><input class="feTime" aria-label="成片时间码" title="成片时间码 HH:MM:SS:FF · 60 帧网格，支持直接输入秒数" id="feTC">'+gap+'<small id="fePlayback"></small>'+gap+'<time id="feEnd"></time></div>'+
@@ -182,6 +183,7 @@ function updateTools(){
  ctrl('undo').disabled=busy||!p?.canUndo
  ctrl('redo').disabled=busy||!p?.canRedo
  ctrl('import').disabled=busy
+ ctrl('cover').disabled=busy||!p
  ctrl('history').disabled=!p||busy
  ctrl('sync').disabled=!p||busy
  ctrl('transform').disabled=!ok||!visualTrack(c.track)
@@ -3330,6 +3332,34 @@ by('View').oncontextmenu=e=>{
  if(c&&!selected.has(c.id))select(c)
  more(e)
 }
+function showCoverStatus(state){
+ const btn=by('Cover'),img=btn.querySelector('img')
+ if(state.confirmed)img.src='/cover-preview?key='+encodeURIComponent(key)+'&v='+encodeURIComponent(state.revision)
+ else img.removeAttribute('src')
+ img.hidden=!state.confirmed
+ btn.classList.toggle('feHasCover',state.confirmed)
+ btn.title=state.confirmed?'已设置封面 · 点击重新编辑':'编辑视频封面'
+}
+async function grabCoverFrame(){
+ if(!project?.seconds)throw Error('请先在时间线上添加画面')
+ if(stale||busy||saving||drag||editing||conflict)throw Error('精剪尚未同步，请稍后再试')
+ const query=new URLSearchParams({key,t:String(atTime(cursor)),revision:project.revision})
+ const response=await fetch('/cover-frame?'+query)
+ if(!response.ok)throw Error((await response.json()).error||'截取当前帧失败')
+ const bitmap=await createImageBitmap(await response.blob())
+ try{
+  const canvas=document.createElement('canvas')
+  canvas.width=bitmap.width;canvas.height=bitmap.height
+  canvas.getContext('2d').drawImage(bitmap,0,0)
+  return canvas
+ }finally{bitmap.close()}
+}
+async function editCover(){
+ if(!project||busy||editing||drag||waitingEdit||saving||stale)return toast('精剪正在同步，请稍后再打开封面')
+ pause()
+ try{await S3Cover.open({api,key,toast,frame:grabCoverFrame,onChange:showCoverStatus})}
+ catch(e){toast(e.message||'打开封面失败')}
+}
 function run(act,e){
  if(act==='followWindow')return
  const c=chosen(),a=assets.get(source?.id)
@@ -3339,6 +3369,7 @@ function run(act,e){
  if(act==='applyConflict')return resolveConflict(true)
  if(act==='discardConflict')return resolveConflict(false)
  if(conflict)return showConflict()
+ if(act==='cover')return editCover()
  if(act==='help')return help()
  if(act==='reload')return request('open')
  if(act==='restoreBin')return request('binRestore')
@@ -3473,10 +3504,11 @@ root.addEventListener('click',e=>{
 document.addEventListener('pointerdown',e=>{if(!root.contains(e.target))by('Menu').hidden=true})
 document.addEventListener('keydown',e=>{
  if(picking&&e.key==='Escape'){picking='';by('Output').classList.remove('fePicking');return}
- if(!enabled()||e.isComposing||document.querySelector('dialog[open]'))return
+ if(!enabled()||e.isComposing||e.keyCode===229||document.querySelector('dialog[open]'))return
  const k=e.key.toLowerCase(),ctrlKey=e.ctrlKey||e.metaKey,el=e.target
  if(k==='escape'&&drag){e.preventDefault();return dragEnd(null,true)}
- if(el.matches('input,select,textarea')||el.isContentEditable){
+ if(S3Keys.typing(el)){
+  if(el.matches('textarea')||el.isContentEditable)return
   if(k==='enter'){e.preventDefault();el.blur()}
   if(k==='escape'){
    e.preventDefault()
@@ -3516,6 +3548,7 @@ function open(){
  epoch++;root.hidden=false;peakAbort=new AbortController()
  roughRevision=db.editRevision;mediaRevision=db.mediaRevision
  makePlayers();fetchEffects();focusPanel('program')
+ api('cover',{action:'status'}).then(showCoverStatus).catch(e=>toast('读取封面失败 · '+e.message))
  clearInterval(mediaTimer);mediaTimer=setInterval(checkMedia,5000)
  by('ProgramHint').textContent='正在载入精剪工程…';by('ProgramHint').hidden=false
  return request('open')

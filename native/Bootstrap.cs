@@ -213,16 +213,17 @@ namespace S3Studio
                 })
                     if (dialog.ShowDialog() == DialogResult.OK) result = new[] { dialog.SelectedPath };
             }
-            else if (kind == "legacy" || kind == "file" || kind == "fine")
+            else if (kind == "legacy" || kind == "file" || kind == "fine" || kind == "cover")
             {
                 const string video = "*.mp4;*.m4v;*.mov;*.webm;*.mkv";
-                const string visual = video + ";*.png;*.jpg;*.jpeg;*.webp;*.bmp";
+                const string images = "*.png;*.jpg;*.jpeg;*.webp;*.bmp";
+                const string visual = video + ";" + images;
                 const string audio = "*.mp3;*.flac;*.wav;*.m4a;*.ogg;*.opus;*.aac";
                 using (var dialog = new OpenFileDialog {
                     Multiselect=kind != "legacy", InitialDirectory=initial, CheckFileExists=true,
-                    Title=kind == "legacy" ? "迁移可信旧库 · 请选择旧选片台的 data/library.db" :
+                    Title=kind == "cover" ? "导入封面图片" : kind == "legacy" ? "迁移可信旧库 · 请选择旧选片台的 data/library.db" :
                         kind == "file" ? "选择一份或多份录像" : "导入视频、图片或音频",
-                    Filter=kind == "legacy" ? "旧版素材库|*.db" : kind == "file" ? "视频|" + video + ";*.ts;*.flv" :
+                    Filter=kind == "cover" ? "图片|" + images : kind == "legacy" ? "旧版素材库|*.db" : kind == "file" ? "视频|" + video + ";*.ts;*.flv" :
                         "可用素材|" + visual + ";" + audio + "|画面|" + visual + "|音频|" + audio
                 })
                     if (dialog.ShowDialog() == DialogResult.OK) result = dialog.FileNames;

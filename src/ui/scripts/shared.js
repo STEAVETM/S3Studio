@@ -795,11 +795,11 @@ keyed('Close',close)
 keyed('Go',()=>{if(close()&&mode!=='fine')window.fine.open()})
 dialog.oncancel=e=>{e.preventDefault();close()}
 dialog.onkeydown=e=>{
- if(e.isComposing||pending||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return
+ if(S3Keys.writing(e)||pending||e.ctrlKey||e.metaKey||e.altKey)return
  if(ui('Range').hidden)return
  if(!ui('Trim').hidden&&['i','o'].includes(e.key.toLowerCase())){
   e.preventDefault();ui(e.key.toLowerCase()==='i'?'In':'Out').click()
- }else if(e.code==='Space'&&!e.target.closest('button,video')){
+ }else if(e.code==='Space'){
   e.preventDefault();if(!e.repeat)ui('Play').click()
  }
 }

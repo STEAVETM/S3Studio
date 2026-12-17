@@ -380,7 +380,16 @@
   $('deliveryTitle').textContent=timelineLabel(renderTimeline)+' · 导出成片'
   $('deliveryNote').textContent=!renderRevision?'正在同步剪辑，请稍后重新打开。':renderTimeline==='fine'?'使用当前精剪版本，输出到所有轨道的最晚结束点。':db.sequence.length?'使用当前入选序列与粗剪混音　'+$('sumTime').textContent:'请先在选片区按 S 入选片段。'
   $('renderError').textContent=''
+  const cover=$('deliveryCover')
+  cover.hidden=true
   $('delivery').showModal();status()
+  try{
+   const result=await api('cover',{action:'status'})
+   if(result.confirmed&&$('delivery').open){
+    cover.querySelector('img').src='/cover-preview?key='+encodeURIComponent(key)+'&v='+encodeURIComponent(result.revision)
+    cover.hidden=false
+   }
+  }catch(e){$('renderError').textContent='未能读取封面状态 · '+e.message}
  })
  async function render(start){
   if(renderBusy)return

@@ -17,7 +17,7 @@ const getView=()=>{
  return {workspace,job:state.job??null,time:finite(state.time)?Math.round(state.time*1e6)/1e6:0,playing:!!state.playing}
 }
 function dirty(){
- return notes.size>0||manualBackup||!!window.fine?.dirty()||!!window.roughMusic?.dirty()||!!window.sharedLibrary?.dirty()
+ return notes.size>0||manualBackup||!!window.fine?.dirty()||!!window.roughMusic?.dirty()||!!window.sharedLibrary?.dirty()||!!window.S3Cover?.dirty()
 }
 function updateSave(){
  const edited=dirty()
@@ -217,7 +217,7 @@ for(const b of document.querySelectorAll('.copyID'))b.onclick=()=>copy(instance,
 bind('copyTarget',()=>copy('请通过 S3 Studio 桌面 MCP 先列出已开放的实例，再用 attach_instance 绑定实例 ID '+instance+'，读取 get_context 确认后仅操作该窗口。如果实例不可用，请停止。',$('copyTarget')))
 bind('dock',()=>copy(db.dockUrl,$('dock')))
 document.addEventListener('keydown',e=>{
- if(!closed&&(e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'){
+ if(!closed&&!S3Keys.writing(e)&&(e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'){
   e.preventDefault()
   if(!e.repeat&&!document.querySelector('dialog[open]:not(#projectDialog)'))backup()
  }

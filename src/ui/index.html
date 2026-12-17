@@ -69,6 +69,8 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <link rel="stylesheet" href="/shared.css">
 <link rel="stylesheet" href="/shared_export.css">
 <link rel="stylesheet" href="/controls.css">
+<link rel="stylesheet" href="/cover.css">
+<script src="/shortcuts.js"></script>
 <main>
 <header id="desktopBar">
 <div class="row projectBar">
@@ -250,6 +252,7 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <dialog id="delivery">
 <div class="row spread"><h2 id="deliveryTitle">导出成片</h2><button onclick="this.closest('dialog').close()">关闭</button></div>
 <p class="soft" id="deliveryNote"></p>
+<div id="deliveryCover" hidden><img alt="已确认的封面"><div><b>已设置视频封面</b><div>替换首帧，同时导出完整的「封面.png」。时长和声音保持不变。</div></div></div>
 <p id="deliveryEffects" hidden role="status"></p>
 <div class="row wrap">
 <label>规格<select id="profile"><option value="sample">审阅版 · 720p30</option><option value="master">发布版 · 1080p60</option></select></label>
@@ -319,8 +322,9 @@ async function changeStar(id,restore=false){
  finally{starBusy=false;$('addKill').disabled=!ready||!job}
 }
 async function api(op,d={}){
- const context=['view','projectInfo','backup','showProject','access','clientConfig','shutdown','shared','libraryExport','effects','retryArchive','planDeleteRecording','deleteRecording'].includes(op)?{}:{job:job?.id,id:cur?.id}
- const res=await fetch('/action',{method:'POST',headers,body:JSON.stringify({op,...context,...d})})
+ const context=['view','projectInfo','backup','showProject','cover','access','clientConfig','shutdown','shared','libraryExport','effects','retryArchive','planDeleteRecording','deleteRecording'].includes(op)?{}:{job:job?.id,id:cur?.id}
+ const route=op==='cover'&&['confirm','capture'].includes(d.action)?'/cover':'/action'
+ const res=await fetch(route,{method:'POST',headers,body:JSON.stringify({op,...context,...d})})
  const a=await res.json()
  if(!res.ok||a.error&&!(op==='libraryExport'&&a.status==='error'))throw new Error(a.error||'本次请求未完成')
  return a
@@ -510,7 +514,7 @@ slider.addEventListener('keydown',e=>{
  const [a,z]=range()
  const cmd={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-10,PageUp:10}
  if(!(e.key in cmd)&&!['Home','End'].includes(e.key))return
- e.preventDefault()
+ e.preventDefault();e.stopPropagation()
  const next=sourceFrames?timelineFrames.floor(v.currentTime)+cmd[e.key]/60:v.currentTime+cmd[e.key]/rate()
  jump(e.key==='Home'?a:e.key==='End'?z:clamp(next,a,z))
 })
@@ -964,14 +968,14 @@ async function output(s){const r=await api('export',{scope:s,job:s==='job'?job.i
 bind('export',()=>output('selected'));bind('allOut',()=>output('job'));bind('folder',()=>api('folder'))
 document.addEventListener('keydown',e=>{
  if(closed||mode==='fine')return
- if(e.isComposing||document.querySelector('dialog[open]')||e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return
+ if(S3Keys.writing(e)||document.querySelector('dialog[open]'))return
  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='z'&&removed.length){
   e.preventDefault();if(!e.repeat)undoMarker();return
  }
  if(e.key==='Delete'&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&cur?.kind==='star'&&shown.includes(cur)){
   e.preventDefault();if(!e.repeat)changeStar(cur.id);return
  }
- if(e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return
+ if(e.ctrlKey||e.altKey||e.metaKey)return
  let key=e.key.toLowerCase(),btn={' ':'play',s:'keep',x:'skip',i:'inset',o:'outset',k:'addKill',arrowleft:'prev',arrowright:'next'}[key]
  if(btn){e.preventDefault();if(!e.repeat)$(btn).click()}
  if(key===','||key==='.'){
@@ -980,5 +984,5 @@ document.addEventListener('keydown',e=>{
   jump(sourceFrames?timelineFrames.floor(v.currentTime)+dir/60:(Math.round(v.currentTime*rate())+dir+.05)/rate())
  }
 })
-</script><script src="/task_eta.js"></script><script src="/studio.js"></script><script src="/timeline.js"></script><script src="/live.js"></script><script src="/mix.js"></script><script src="/keyframes.js"></script><script src="/audio_fx.js"></script><script src="/visual_fx.js"></script><script src="/stock.js"></script><script src="/captions.js"></script><script src="/fine.js"></script><script src="/desktop.js"></script><script src="/shared.js"></script><script src="/shared_export.js"></script><script src="/preferences.js"></script><script>refresh(true);setInterval(()=>{if(!closed)refresh()},650)
+</script><script src="/task_eta.js"></script><script src="/studio.js"></script><script src="/timeline.js"></script><script src="/live.js"></script><script src="/mix.js"></script><script src="/keyframes.js"></script><script src="/audio_fx.js"></script><script src="/visual_fx.js"></script><script src="/stock.js"></script><script src="/captions.js"></script><script src="/cover.js"></script><script src="/fine.js"></script><script src="/desktop.js"></script><script src="/shared.js"></script><script src="/shared_export.js"></script><script src="/preferences.js"></script><script>refresh(true);setInterval(()=>{if(!closed)refresh()},650)
 </script></html>

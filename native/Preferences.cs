@@ -175,6 +175,7 @@ namespace S3Studio
             editTab=Tab("剪辑与输出","settings",133,()=>Page(true));
             weaponTab=Tab("武器标签","tag",180,()=>PageMode(false,true));
             modeTab=Tab("模式标签","modes",227,()=>ShowPage(false,false,true));
+            Tab("检查更新","update",378,()=>UpdateDialog.Check(this,scale));
             work=Folder(122,"新工程保存位置");
             media=Folder(226,"素材库默认目录");
             archive=Field(new CheckBox{Text="自动归档分析用的原录像",UseVisualStyleBackColor=false},

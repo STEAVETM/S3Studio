@@ -53,7 +53,7 @@ def _decode(asset, start, cancel, interpolate=False):
                     return
 
 
-def _reverse_decode(asset, start, stop, cancel, interpolate=False):
+def _reverse_decode(asset, start, stop, cancel, interpolate=False, seek_offset=0):
     """Walk the source backwards while preserving the display time of each frame.
     Decode forward from keyframes, retaining only a bounded tail of each window.
     """
@@ -63,7 +63,7 @@ def _reverse_decode(asset, start, stop, cancel, interpolate=False):
     budget = 64 << 20
     rate = max(1, float(Fraction(asset.get('rate') or '30')))
     cap = max(2, min(180, budget // max(1, 2 * asset.get('width',1920) * asset.get('height',1080))))
-    right = edge = stop
+    right = edge = stop - max(0, seek_offset - .15)
     while right > start + 1e-8:
         left = max(start, right - cap / rate)
         frames, size = deque(), 0
@@ -835,7 +835,7 @@ def _cut(left, right):
 
 
 class _Layer:
-    def __init__(self, clip, asset, size, mode, cancel, fx=None, end=None):
+    def __init__(self, clip, asset, size, mode, cancel, fx=None, end=None, seek_time=None):
         self.clip = clip
         self.asset = asset
         self.size = size
@@ -864,8 +864,13 @@ class _Layer:
             fx.stats['clips'] += 1
             if end is not None:
                 self.stop = min(self.stop, clip['a'] + end - clip['at'])
-        self.decoder = (_reverse_decode(asset,clip['a'],clip['z'],cancel,interpolate=fx is not None)
-                        if clip.get('reverse') else _decode(asset, clip['a'], cancel, interpolate=fx is not None))
+        offset = 0
+        if seek_time is not None and asset['kind'] == 'video':
+            local = max(0, seek_time - clip['at'])
+            offset = keyframes.source_offset(clip, local / clip['duration']) if self.ramp else local * clip['speed']
+            offset = min(offset, clip['z'] - clip['a'])
+        self.decoder = (_reverse_decode(asset, clip['a'], clip['z'], cancel, interpolate=fx is not None, seek_offset=offset)
+                        if clip.get('reverse') else _decode(asset, clip['a'] + offset, cancel, interpolate=fx is not None))
         self.reformat = av.video.reformatter.VideoReformatter()
         self.current = self.pending = None
         self.left = self.right = self.middle = self.pair = None
@@ -1213,7 +1218,37 @@ def _over(base, layer):
     return cv2.add(under, colour, dst=under)
 
 
-def pictures(project, assets, size, fps, frame_count, mode, cancel, report=None):
+def poster_frame(project, time):
+    """Composite the current edit at native size without replaying earlier clips."""
+    from contextlib import closing
+    import threading
+    from sequence import check_file
+    if project['seconds'] <= 0:
+        raise ValueError('请先在时间线上添加画面')
+    index = min(math.floor(time * 60 + 1e-6), max(0, math.ceil(project['seconds'] * 60 - 1e-6) - 1))
+    assets = {m['id']: m for m in project['assets']}
+    found = False
+    for c in project['clips']:
+        if c['track'] in effects.VISUAL_TRACKS and c['track'] not in project['muted'] and (
+                c['at'] <= index / 60 + 1e-8 < c['at'] + c['duration']):
+            m = assets[c['asset']]
+            if m.get('offline'):
+                raise ValueError('当前帧素材缺失，请先恢复素材')
+            check_file(m)
+            found = True
+    if not found:
+        raise ValueError('当前播放位置没有画面，请将播放头移到视频或图片上')
+    with closing(pictures(project, assets, (1920, 1080), 60, index + 1, 'smart',
+                          threading.Event(), still_index=index)) as stream:
+        rgb = next(stream)
+        ok, png = cv2.imencode('.png', cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+                               [cv2.IMWRITE_PNG_COMPRESSION, 2])
+        if not ok:
+            raise ValueError('无法生成当前帧')
+        return png.tobytes()
+
+
+def pictures(project, assets, size, fps, frame_count, mode, cancel, report=None, *, still_index=None):
     visible = [x for x in project['clips'] if x['track'] in effects.VISUAL_TRACKS
                and x['track'] not in project['muted']]
     # A dissolve can cover its entire predecessor. Pop ties in edit order.
@@ -1225,17 +1260,20 @@ def pictures(project, assets, size, fps, frame_count, mode, cancel, report=None)
     active = []
     fx = None
     try:
-        for i in range(frame_count):
+        for i in range(still_index or 0, frame_count):
             if cancel.is_set():
                 raise InterruptedError()
             t = i / fps
             while queue and queue[-1]['at'] <= t + 1e-8:
                 clip = queue.pop()
-                enabled = fps == 60 and effects.enabled(clip, 'rife2x')
+                if still_index is not None and clip['at'] + clip['duration'] <= t + 1e-8:
+                    continue
+                enabled = still_index is None and fps == 60 and effects.enabled(clip, 'rife2x')
                 if enabled and fx is None:
                     fx = _Interpolation(cancel, report)
                 active.append(_Layer(clip, assets[clip['asset']], size, mode, cancel,
-                                     fx if enabled else None, project['seconds']))
+                                     fx if enabled else None, project['seconds'],
+                                     t if still_index is not None else None))
             primary = []
             overlays = []
             for layer in active[:]:

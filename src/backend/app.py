@@ -18,6 +18,7 @@ active={'录制中','识别中','校准中','等封装','排队'}
 gate=threading.Lock()
 thumb_lock=threading.Semaphore(2)
 music_lock=threading.Semaphore(1)
+cover_lock=threading.Semaphore(1)
 def dialog(kind):
     if (Path(sys.executable).parent/'python312._pth').is_file():
         from bootstrap.dialogs import choose
@@ -34,6 +35,9 @@ def dialog_tk(kind):
             if kind=='shared':
                 current=Path(environment.preferences()['sharedFolder'])
                 return filedialog.askdirectory(parent=r,title='选择素材文件夹',initialdir=str(current if current.is_dir() else Path.home()))
+            if kind=='cover':
+                return filedialog.askopenfilenames(parent=r,title='导入封面图片',initialdir=str(db.directory),
+                    filetypes=[('图片','*.png *.jpg *.jpeg *.webp *.bmp')])
             if kind=='fine':
                 return filedialog.askopenfilenames(parent=r,title='导入视频、图片或音频',initialdir=str(db.directory),
                     filetypes=[('可用素材','*.mp4 *.m4v *.mov *.webm *.mkv *.png *.jpg *.jpeg *.webp *.bmp *.mp3 *.flac *.wav *.m4a *.ogg *.opus *.aac'),
@@ -66,6 +70,9 @@ def action(d):
     return dispatch(d)
 def dispatch(d):
     op=d['op']
+    if op=='cover':
+        import cover
+        return cover.action(db,d,lambda:dialog('cover'))
     if op=='libraryExport':
         import library_export
         return library_export.action(db,d,lambda:dialog('libraryExport'))
@@ -316,7 +323,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         key=self.headers.get('X-Local-Key')
         if server.standalone and u.path not in ('/action','/shutdown'):return self.send_error(403)
         dock=u.path=='/action' and key==server.dock
-        keys={'/action':server.token,'/agent':server.agent,'/music':server.token,'/shutdown':server.stopkey}
+        keys={'/action':server.token,'/cover':server.token,'/agent':server.agent,'/music':server.token,'/shutdown':server.stopkey}
         if not self.allowed() or u.path not in keys or (not dock and key!=keys[u.path]):return self.send_error(403)
         if u.path=='/shutdown':
             self.send(dict(closing=True))
@@ -324,6 +331,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         try:
             size=int(self.headers.get('Content-Length',0))
+            if u.path=='/cover':
+                if not 0<size<=16*1024*1024:raise ValueError('封面文件太大')
+                with cover_lock:
+                    d=json.loads(self.rfile.read(size))
+                    if d.get('op')!='cover' or d.get('action') not in ('confirm','capture'):
+                        return self.send_error(403)
+                    return self.send(action(d))
             if u.path=='/music':
                 with music_lock:
                     self.connection.settimeout(60)
@@ -366,7 +380,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u=urllib.parse.urlparse(self.path)
         q=urllib.parse.parse_qs(u.query)
         try:
-            if server.standalone and u.path not in ('/','/shared-media','/shared-thumb','/shared.js','/shared.css','/shared_export.css','/shared_export.js','/task_eta.js','/controls.css'):
+            if server.standalone and u.path not in ('/','/shared-media','/shared-thumb','/shared.js','/shared.css','/shared_export.css','/shared_export.js','/task_eta.js','/controls.css','/shortcuts.js'):
                 return self.send_error(403)
             if u.path=='/':
                 if q.get('ticket') and server.ticket and q['ticket'][0]==server.ticket:
@@ -402,8 +416,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(image,typ='image/jpeg')
             if u.path in ('/live.js','/shared.js','/shared.css','/shared_export.js','/task_eta.js','/shared_export.css','/preferences.js','/desktop.css','/desktop.js','/studio.css','/timeline.css','/studio.js','/timeline.js','/mix.js','/mix.css','/keyframes.js','/audio_fx.js','/audio_limiter.js','/visual_fx.js','/fine.js','/fine.css','/controls.css'):
                 return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
-            if u.path in ('/captions.css','/captions.js','/studio16.css','/stock.js'):
+            if u.path in ('/captions.css','/captions.js','/studio16.css','/stock.js','/cover.js','/cover.css','/shortcuts.js'):
                 return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
+            if u.path in ('/cover-image','/cover-preview','/cover-frame','/cover-font'):
+                if q.get('key',[''])[0]!=server.token:return self.send_error(403)
+                if u.path=='/cover-font':
+                    from captions import FONTS
+                    name=FONTS.get(q.get('name',[''])[0])
+                    if not name:return self.send_error(404)
+                    return self.send((ROOT/'fonts'/name).read_bytes(),typ='font/'+name.rsplit('.',1)[1])
+                import cover
+                if u.path=='/cover-frame':
+                    from render_video import poster_frame
+                    with cover_lock:
+                        with db.guard:
+                            snap=sequence.view(db,True)
+                            if q.get('revision',[''])[0]!=snap['revision']:
+                                raise ValueError('精剪版本已变化，请关闭封面编辑后重试')
+                        return self.send(poster_frame(snap,num(q['t'][0])),typ='image/png')
+                if u.path=='/cover-preview':
+                    return self.send(cover.preview(db),typ='image/png')
+                with thumb_lock:
+                    data,mime=cover.image(db,q['id'][0])
+                return self.send(data,typ=mime)
             if u.path=='/stock-thumb' and q.get('key',[''])[0]==server.token:
                 import stock_media,public_media
                 path=stock_media.resolve(q['id'][0])

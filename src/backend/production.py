@@ -27,7 +27,7 @@ def _check_inputs(assets, cancel):
             checked.add(key)
 
 
-def _encode(path, project, assets, profile, mask, count, cancel, progress):
+def _encode(path, project, assets, profile, mask, count, cancel, progress, cover_png=None):
     size, fps, preset, crf, audio_rate = PROFILES[profile]
     samples = RATE // fps
     clock = Fraction(1, fps)
@@ -52,6 +52,10 @@ def _encode(path, project, assets, profile, mask, count, cancel, progress):
         with closing(events), closing(blocks):
             for i in range(count):
                 pixels = next(events)
+                if i == 0 and cover_png is not None:
+                    # Consume the original frame to keep motion and audio at t=0.
+                    import cover
+                    pixels = cover.pixels(cover_png, size)
                 frame = av.VideoFrame.from_numpy_buffer(pixels, format='rgb24')
                 yuv = convert.reformat(frame, format='yuv420p', dst_colorspace='ITU709',
                                        src_color_range='JPEG', dst_color_range='MPEG',
@@ -87,7 +91,7 @@ def _verify(path, profile, count):
             raise ValueError('导出的 MP4 帧数、尺寸或音画时长与预设不符')
 
 
-def run(project, folder, profile, mask, cancel, progress):
+def run(project, folder, profile, mask, cancel, progress, cover_png=None):
     """Render to a private file, then publish a verified movie by atomic rename."""
     if profile not in PROFILES or mask not in ('off', 'smart', 'strict'):
         raise ValueError('不支持的输出预设或遮挡方式')
@@ -98,6 +102,10 @@ def run(project, folder, profile, mask, cancel, progress):
     temp = folder / (uuid.uuid4().hex + '.part.mp4')
     stats = folder / '效果报告.json'
     stats_temp = temp.with_suffix('.json')
+    still = folder / '封面.png'
+    still_temp = temp.with_suffix('.png')
+    if cover_png is not None and still.exists():
+        raise FileExistsError('输出目录已有封面')
     assets = {a['id']: a for a in project['assets']}
     # Rebuild magnetic positions on a private copy. Keep the saved snapshot
     # and its unquantized source times unchanged.
@@ -111,26 +119,34 @@ def run(project, folder, profile, mask, cancel, progress):
     try:
         _check_inputs(assets, cancel)
         progress(0, '正在准备编码器')
-        report = _encode(temp, timeline, assets, profile, mask, count, cancel, progress)
+        report = _encode(temp, timeline, assets, profile, mask, count, cancel, progress, cover_png)
         progress(.99, '正在检查文件和音画时长')
         _verify(temp, profile, count)
         _check_inputs(assets, cancel)
+        sidecars = []
         if report:
             if stats.exists():
                 raise FileExistsError('输出目录已有效果报告')
             stats_temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf8')
+            sidecars.append((stats_temp, stats))
+        if cover_png is not None:
+            still_temp.write_bytes(cover_png)
+            sidecars.append((still_temp, still))
         progress(1, '成片已通过检查')
         if cancel.is_set():
             raise InterruptedError()
-        if report:
-            stats_temp.rename(stats)
+        published = []
         try:
+            for source, target in sidecars:
+                source.rename(target)
+                published.append(target)
             temp.rename(final)
         except BaseException:
-            if report:
-                stats.unlink(missing_ok=True)
+            for target in published:
+                target.unlink(missing_ok=True)
             raise
         return final
     finally:
         temp.unlink(missing_ok=True)
         stats_temp.unlink(missing_ok=True)
+        still_temp.unlink(missing_ok=True)

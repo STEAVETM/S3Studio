@@ -1,7 +1,7 @@
 """Isolated, single-worker delivery. The renderer receives a detached timeline snapshot."""
 import datetime, json, threading, uuid
 from pathlib import Path
-import catalog, editor, sequence
+import catalog, cover, editor, sequence
 from task_eta import Estimate
 
 def status(db):
@@ -31,6 +31,8 @@ def start(db,d,agent=False):
         if p['seconds']>7200:raise ValueError('单次成片最长两小时，请拆分输出')
         if not any(x['track'] not in p['muted'] for x in p['clips']):
             raise ValueError('所有素材轨道均已关闭，请至少开启一条轨道')
+        meta,cover_png=cover.snapshot(db)
+        if meta:p['cover']=meta
         ident=uuid.uuid4().hex[:12]
         dest=db.home/'导出'/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+profile+'-'+ident)
         job=dict(id=ident,status='running',progress=0,message='正在检查素材',folder=str(dest),
@@ -38,11 +40,11 @@ def start(db,d,agent=False):
         cancel=threading.Event()
         db.render=job;db.renderCancel=cancel
         db.renderEta=Estimate('成片导出')
-        db.renderWorker=threading.Thread(target=_work,args=(db,p,dest,job,cancel),daemon=False,name='Video delivery')
+        db.renderWorker=threading.Thread(target=_work,args=(db,p,dest,job,cancel,cover_png),daemon=False,name='Video delivery')
         db.renderWorker.start()
         return status(db)
 
-def _work(db,p,dest,job,cancel):
+def _work(db,p,dest,job,cancel,cover_png=None):
     def update(**changes):
         with db.guard:
             if db.render['id']==job['id']:db.render={**db.render,**changes}
@@ -63,10 +65,11 @@ def _work(db,p,dest,job,cancel):
         dest.mkdir(parents=True,exist_ok=False)
         data=dict(schema=1,timeline=job['timeline'],profile=job['profile'],mask=job['mask'],project=p)
         (dest/'工程快照.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8')
-        out=Path(production.run(p,dest,job['profile'],job['mask'],cancel,progress))
+        out=Path(production.run(p,dest,job['profile'],job['mask'],cancel,progress,cover_png))
         if not out.is_file() or not out.stat().st_size:raise ValueError('未生成有效的输出文件')
         report=dest/'效果报告.json'
         details={'effectReport':json.loads(report.read_text(encoding='utf8'))} if report.is_file() else {}
+        if cover_png:details['cover']=str(dest/'封面.png')
         update(status='done',progress=1,message='渲染完成',output=str(out),bytes=out.stat().st_size,**details)
     except InterruptedError:update(status='cancelled',message='渲染已取消')
     except Exception as err:update(status='error',message=str(err)[:300] or '渲染失败')
