@@ -43,3 +43,12 @@ $stage = Join-Path $env:LOCALAPPDATA 'Programs\S3Studio2'
 ## 许可和素材
 
 自有源码采用 [GNU GPL 第 3 版](LICENSE)。识别器基于 [spacemeowx2/s3si.ts](https://github.com/spacemeowx2/s3si.ts)，相关文件已标记改动。外部运行库、商标、模型、游戏画面和第三方素材的适用范围见[第三方声明](THIRD_PARTY.md)。本项目为独立工具，与任天堂没有隶属关系。用户个人素材不会随项目分发。
+
+## Star 数量趋势
+
+<a href="https://www.star-history.com/?repos=STEAVETM%2FS3Studio&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=STEAVETM/S3Studio&amp;type=date&amp;legend=top-left&amp;theme=dark" />
+    <img alt="S3 Studio 的 GitHub Star 数量随时间的变化" src="https://api.star-history.com/chart?repos=STEAVETM/S3Studio&amp;type=date&amp;legend=top-left" width="100%" />
+  </picture>
+</a>
