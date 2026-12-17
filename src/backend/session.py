@@ -1,6 +1,7 @@
 """Own the database only while holding its project lock. Shared by both runtimes."""
 import json, os, re, threading
 from pathlib import Path
+import disk_guard
 from library import Library, MEDIA
 from project import Project
 import sequence, delivery
@@ -112,7 +113,10 @@ class Session:
             if hasattr(db,'renderWorker'):
                 db.renderWorker.join()
             db.shutdown()
-            self.backup(False)
+            try:
+                self.backup(False)
+            except disk_guard.DiskSpaceError:
+                pass  # The committed project DB is intact. Skip the extra copy.
         finally:
             try:
                 with db.guard:

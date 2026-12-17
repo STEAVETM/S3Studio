@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 import catalog
+import disk_guard
 import sequence
 import shared_catalog
 from library import writing
@@ -111,6 +112,7 @@ def add(db, items, allowed=None, agent=False):
     with db.guard:
         epoch = db.permission_epoch
         _authorize(db, agent, epoch)
+        disk_guard.check(db.home)
     resolved = _resolve(db, selected, allowed)
     cache, batch = {}, []
     for item in resolved:
@@ -126,6 +128,7 @@ def add(db, items, allowed=None, agent=False):
             existing = {r['id']: json.loads(r['data']) for r in db.query(sql, *ids)}
             pending = [(m['id'], json.dumps(m, ensure_ascii=False, allow_nan=False))
                        for m in batch if m['id'] not in existing]
+            disk_guard.check(db.home, sum(len(data.encode('utf8')) for _, data in pending))
             import managed_media
             for m in batch:
                 if m.get('kind')=='video':managed_media.keep_original(m['path'])

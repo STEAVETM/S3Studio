@@ -96,7 +96,9 @@ TOOLS.extend([
  spec('edit_fine','全权模式。批量提交精剪命令。text 新建文字用 track（V2 至 V5 或最上层字幕 S1）、text、at 成片秒和 duration 秒（默认 3 秒）；编辑现有文字则传 id 和 text、format 或 duration，沿用其余字段和关键帧。format 使用已安装字体名称、1080p 像素字号和描边、#RRGGBB 色值。srt 传 srt 纯文本，按时间码批量导入 S1，at 为额外偏移秒，format 为可选统一样式。S1 只接受文字素材。resetAllTransitions 将全序列转场改为直切，含已停用的片头和片尾。add 指定 asset 和 track，set/remove/move/split 指定实例 id，split.time 为成片秒。V1 用从零开始的 index 排列。V2 至 V5 为从下到上的叠加层，与 A2、A3 均用 at 秒定位，同轨片段不能重叠。a/z 是原片秒，gain 分贝，fadeIn/Out 秒。非首段 V1 入转场用 transition 与 overlap（0.05 至 3 秒）。list_effects 中 centered 为 true 的转场在切点两侧各占一半，不缩短成片，新增时省略 overlap 取 defaultDuration。其他非直切转场重叠两段并缩短成片。keys 含相对 t 和画幅百分比 x/y、缩放、顺时针角度及透明度。add 或 set 传 effects 数组完整替换，id 取 list_effects 中 effect 类型且不重复，enabled 为布尔值，false 停用。仅可调项允许 value，按 list_effects 的 min/max 取值，缺省取 default。单片与黑屏之间的转场用 edgeIn 或 edgeOut，适用于 V1 至 V5 和 S1，传 {kind:非 cut 转场 ID,duration:0.05 至 10 秒,enabled:可选布尔值}，默认启用，null 清除。与相邻转场不能重叠。渐入渐出用 dissolve。shake 为震屏强度。impact 命中光效、titlePop 动态封面、beatZoom 节拍推近等动效强度为 0 至 100。beatKeys 指定片段 id、成片秒 time，在目标帧写入起势、峰值和回落强度关键帧。style 默认 punch，支持 list_effects 中 beatKeys.styles，strength 1 至 100，attack 和 release 各 1 至 120 帧，默认 3 和 10。list_effects 的 parameters 列出额外参数，按 id 直接写在对应效果对象内，如 shake 的 frequency。独立关键帧用 fx.<效果ID>.<参数ID>。支持触发的动效用 set 的 keyframes 中 fx.<效果ID>.trigger 写入触发点，value 为 0 至 100 的强度百分比；空数组保留触发模式且不触发。fx.<id>.value 使用同一范围，fx.<id>.enabled 用 0 或 1。空数组移除全部效果。add/set 的 keyframes 对象完整替换独立参数曲线，省略保留，{} 清空。常规轨 1 至 100 个、触发轨 0 至 100 个 {t,value}，t 为片段成片时间比例 0 至 1，严格递增。开关值为 0 或 1，其他值线性插值。speed 改变片长。cropLeft/cropRight/cropTop/cropBottom 是四边裁切百分比。audioOnly 效果仅用于有声素材。track 指定轨道 mute 或 lock。master 单独传 masterLimiter={enabled:布尔值,value:−24 至 0 dB}，作用于整条混音。',dict(**REV,title=TEXT,ops=FINE_OPS),['revision','title','ops']),
  spec('freeze_frame','全权模式。在当前工程内将精剪视频片段 id 的一帧保存到定格帧素材夹。time 是绝对成片秒，last=true 可省略 time，取片尾出点前最后一帧。insert 默认 true，插入定格并顺延，duration 默认 2 秒。返回 frozenAsset、frozenClip 和版本，不传回图像。遮挡按首选项和片段设置写入 PNG，智能模式需复核。',dict(**REV,id=TEXT,time=TIME,last=BOOL,insert=BOOL,duration=num(1/30,3600)),['revision','id']),
  spec('fine_history','全权模式。精剪撤销或重做一步。',dict(**REV,action=enum('undo','redo')),['revision','action']),
- spec('render_video','全权模式。渲染指定版本的 MP4。sample 是 720p30，master 是 1080p60。smart 仅识别简中提示，strict 固定遮挡整个底部提示区，off 关闭遮挡。返回任务 ID。',dict(**REV,timeline=TIMELINE,profile=enum('sample','master'),mask=enum('smart','strict','off')),['revision','timeline','profile','mask']),
+ spec('render_video','全权模式。渲染指定版本的 MP4。独立选择分辨率 480、720、1080 和帧率 30、60。smart 智能遮挡，strict 固定遮挡整个底部提示区，off 关闭全局遮挡。返回任务 ID。',
+      dict(**REV,timeline=TIMELINE,resolution=dict(type='integer',minimum=480,enum=[480,720,1080]),
+           fps=dict(type='integer',minimum=30,enum=[30,60]),mask=enum('smart','strict','off')),['revision','timeline','resolution','fps','mask']),
  spec('render_status','读取当前或最近一次渲染进度和结果。',{}),
  spec('cancel_render','全权模式。只取消指定渲染任务。',dict(id=TEXT),['id'])])
 def check(v,s):
@@ -112,7 +114,7 @@ def check(v,s):
             keyframes.validate_tracks(v)
             return
         for k,x in v.items():check(x,s['properties'][k])
-    if typ in ('number','integer') and not s['minimum']<=v<=s.get('maximum',2**53-1):raise ValueError('数值越界')
+    if typ in ('number','integer') and (not s['minimum']<=v<=s.get('maximum',2**53-1) or 'enum' in s and v not in s['enum']):raise ValueError('数值越界')
     if typ=='string' and (not s.get('minLength',0)<=len(v)<=s.get('maxLength',160) or v not in s.get('enum',[v])):raise ValueError('文本参数错误')
     if typ=='array':
         if not s['minItems']<=len(v)<=s['maxItems']:raise ValueError('提案条数越界')

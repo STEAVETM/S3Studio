@@ -2,9 +2,10 @@
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+import disk_guard,preview_cache
 from library import *
 import integration,toolkit,filmstrip,select,editor,sequence,delivery,seekmap
-from exporter import package
+from exporter import package,latest_folder
 from obs_link import Link,register_hotkey
 import http.server,secrets,re,urllib.parse,socket,shutil,uuid,argparse
 from http.cookies import SimpleCookie
@@ -19,17 +20,20 @@ gate=threading.Lock()
 thumb_lock=threading.Semaphore(2)
 music_lock=threading.Semaphore(1)
 cover_lock=threading.Semaphore(1)
-def dialog(kind):
-    if (Path(sys.executable).parent/'python312._pth').is_file():
+def dialog(kind, suggested=None):
+    if (kind=='movie' and (ROOT/'S3Studio2.exe').is_file()) or (Path(sys.executable).parent/'python312._pth').is_file():
         from bootstrap.dialogs import choose
-        with gate:return choose(kind,getattr(db,'directory',None),environment.preferences()['sharedFolder'])
-    return dialog_tk(kind)
-def dialog_tk(kind):
+        with gate:return choose(kind,suggested or getattr(db,'directory',None),environment.preferences()['sharedFolder'])
+    return dialog_tk(kind,suggested)
+def dialog_tk(kind,suggested=None):
     import tkinter as tk
     from tkinter import filedialog
     with gate:
         r=tk.Tk();r.withdraw();r.attributes('-topmost',True)
         try:
+            if kind=='movie':
+                return filedialog.asksaveasfilename(parent=r,title='导出成片',initialdir=str(suggested.parent),
+                    initialfile=suggested.name,defaultextension='.mp4',filetypes=[('MP4 视频','*.mp4')],confirmoverwrite=True)
             if kind=='libraryExport':
                 return filedialog.askdirectory(parent=r,title='选择导出位置（将新建独立文件夹）',mustexist=True)
             if kind=='shared':
@@ -51,6 +55,8 @@ def num(a):
     if not math.isfinite(x) or x<0:raise ValueError('请输入有效的时间')
     return round(x,6)
 def action(d):
+    if d.get('op')=='preview':
+        return server.preview.action(d)
     if d.get('op')=='killMarker':
         import kill_marks
         return kill_marks.edit(db,d)
@@ -113,11 +119,14 @@ def dispatch(d):
     if op=='mix':return editor.update_mix(db,d['patch'],d.get('revision'))
     if op=='history':return dict(items=editor.history(db))
     if op=='restore':return editor.restore(db,int(d['version']),d['revision'])
-    if op=='render':return delivery.start(db,d)
+    if op=='render':
+        return delivery.choose_output(db,d,session.project.name,lambda suggested:dialog('movie',suggested))
     if op=='stopRender':return delivery.cancel(db,d.get('renderId'))
     if op=='inbox':
         import inbox
-        p=inbox.directory(db);p.mkdir(exist_ok=True);os.startfile(str(p))
+        p=inbox.directory(db)
+        if not p.is_dir():disk_guard.check(p)
+        p.mkdir(exist_ok=True);os.startfile(str(p))
         return {}
     if op=='obsCompatibility':return integration.compatibility()
     if op=='provision':return integration.setup(db,d['mode'])
@@ -186,7 +195,9 @@ def dispatch(d):
     elif op=='export':
         with db.guard:return package(db,d.get('scope','selected'),i)
     elif op=='folder':
-        p=db.home/'导出';p.mkdir(exist_ok=True);os.startfile(str(p))
+        p=latest_folder(db,movies_only=d.get('moviesOnly') is True)
+        os.startfile(str(p))
+        return dict(folder=str(p))
     elif op=='gap':
         db.set_gap(None if d.get('follow') is True else num(d['value']))
     elif op=='obs':link.configure(bool(d['enabled']),int(d['port']),str(d.get('password','')),bool(d.get('chapters')))
@@ -245,8 +256,23 @@ def dispatch(d):
                     db.setpref('sequence',list(dict.fromkeys(whole['id'] if n==eid else n for n in db.pref('sequence',[]))))
     else:raise ValueError('不支持的操作')
     return {}
+def storage_warning(db):
+    # The dashboard polls every 650 ms. Reuse messages briefly, never use this
+    # cached value to permit a write.
+    now=time.monotonic()
+    if now>=getattr(db,'next_storage_check',0):
+        cfg=environment.preferences()
+        paths=[db.home,cfg['sharedFolder'],cfg['sharedIndex']]
+        try:
+            paths.append(preview_cache._tempdir())
+            db.storage_message=disk_guard.warning(paths)
+        except disk_guard.DiskSpaceError as exc:
+            db.storage_message=str(exc)
+        db.next_storage_check=now+2
+    return db.storage_message
+
 def state(i,known=None):
-    extra=dict(project=session.project.info(),instanceId=window.ident,dockUrl=server.url+'/dock?access='+server.dock,shared=db.pref('shared',False),
+    extra=dict(diskWarning=storage_warning(db),project=session.project.info(),instanceId=window.ident,dockUrl=server.url+'/dock?access='+server.dock,shared=db.pref('shared',False),
                command=window.pending[0] if window.pending else None,autopilot=db.autopilot,fineVersion=sequence.head(db),mediaRevision=db.mediaRevision,render=delivery.status(db),
                agents=db.pref('agents',False),frames=db.pref('frames',False))
     if known==db.catalog:
@@ -396,6 +422,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if server.cookie not in c or c[server.cookie].value!=server.cookievalue:return self.send_error(403)
                 page='library.html' if server.standalone else 'index.html'
                 return self.send((ROOT/page).read_text(encoding='utf8').replace('__KEY__',server.token).encode(),typ='text/html; charset=utf-8')
+            if u.path in ('/preview_load.css','/preview_load.js','/preview_reader.js','/preview.js'):
+                return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
+            if u.path=='/preview-block':
+                if q.get('key',[''])[0]!=server.token:return self.send_error(403)
+                return self.send(server.preview.block(q['revision'][0],int(q['block'][0]),int(q.get('divisor',['2'])[0])),typ='application/octet-stream')
             if u.path=='/rnnoise.wasm':
                 return self.send((ROOT/'rnnoise.wasm').read_bytes(),typ='application/wasm')
             if u.path in ('/voice_worklet.js','/voice_core.js'):
@@ -414,7 +445,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 with thumb_lock:
                     image=public_media.thumb(item['path'],item['stamp'],item['kind'],item['a'],item['z'])
                 return self.send(image,typ='image/jpeg')
-            if u.path in ('/live.js','/shared.js','/shared.css','/shared_export.js','/task_eta.js','/shared_export.css','/preferences.js','/desktop.css','/desktop.js','/studio.css','/timeline.css','/studio.js','/timeline.js','/mix.js','/mix.css','/keyframes.js','/audio_fx.js','/audio_limiter.js','/visual_fx.js','/fine.js','/fine.css','/controls.css'):
+            if u.path in ('/live.js','/shared.js','/shared.css','/shared_export.js','/task_eta.js','/shared_export.css','/preferences.js','/desktop.css','/desktop.js','/studio.css','/timeline.css','/studio.js','/timeline.js','/mix.js','/mix.css','/keyframes.js','/audio_fx.js','/audio_limiter.js','/preview_fx.js','/visual_fx.js','/fine.js','/fine.css','/controls.css'):
                 return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
             if u.path in ('/captions.css','/captions.js','/studio16.css','/stock.js','/cover.js','/cover.css','/shortcuts.js'):
                 return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
@@ -510,7 +541,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 j=db.job(int(q['job'][0]));p=Path(j['path'])
                 if not p.is_file():return self.send_error(404)
                 if u.path=='/thumb':
-                    t=num(q['time'][0]);cache=db.home/'thumbs';cache.mkdir(exist_ok=True)
+                    t=num(q['time'][0]);cache=db.home/'thumbs'
                     thumb=cache/f"{j['id']}-{int(t*10)}.jpg"
                     if thumb.exists():return self.send(thumb.read_bytes(),typ='image/jpeg')
                     if j['status']!='已完成':return self.send_error(409)
@@ -519,7 +550,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         try:im=next(frames)[0].reformat(width=320,height=180,format='bgr24').to_ndarray()
                         finally:frames.close()
                         ok,arr=cv2.imencode('.jpg',im,[cv2.IMWRITE_JPEG_QUALITY,84])
-                        buf=arr.tobytes();thumb.write_bytes(buf)
+                        buf=arr.tobytes()
+                        try:
+                            disk_guard.check(cache,len(buf))
+                            cache.mkdir(exist_ok=True)
+                            thumb.write_bytes(buf)
+                        except disk_guard.DiskSpaceError:pass
                         return self.send(buf,typ='image/jpeg')
                 return self.video(p,int(q.get('limit',['0'])[0]),j['status']=='已完成')
             self.send_error(404)
@@ -601,6 +637,8 @@ def main():
             link=Link(db)
             window=agent_api.WindowState(uuid.uuid4().hex)
             with LocalServer(('127.0.0.1',0),Handler) as server:
+                from preview_cache import PreviewCache
+                server.preview=PreviewCache(db)
                 server.address='127.0.0.1:'+str(server.server_port)
                 server.url='http://'+server.address
                 server.token=secrets.token_hex(24)
@@ -623,6 +661,7 @@ def main():
                 except KeyboardInterrupt:pass
                 finally:
                     server.finish_requests()
+                    server.preview.close()
                     try:server.registration.unlink(missing_ok=True)
                     except OSError:pass
                     link.configure(False,4455,'',False)

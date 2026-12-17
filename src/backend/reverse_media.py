@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import wave
+import disk_guard
 import sequence
 from refine import np
 from render_audio import RATE, _reverse_source
@@ -16,19 +17,34 @@ _lock = threading.Lock()
 _folder = None
 
 
+def _check_encoder(proc, tmp, cancel):
+    try:
+        if cancel.is_set():
+            raise InterruptedError()
+        disk_guard.check(tmp)
+    except (disk_guard.DiskSpaceError, InterruptedError):
+        if proc.poll() is None:
+            proc.kill()
+        raise
+
+
 def _audio(path, asset, a, z, cancel):
+    disk_guard.check(path, 44 + 4*(round(z*RATE)-round(a*RATE)))
     with wave.open(str(path), 'wb') as out:
         out.setparams((2, 2, RATE, 0, 'NONE', ''))
         for block in _reverse_source(asset, z, round(z*RATE)-round(a*RATE), cancel):
+            disk_guard.check(path, 2*block.size)
             out.writeframesraw((block.T.clip(-1,1)*32767).round().astype('<i2').tobytes())
 
 
 def _encode(dst, asset, a, z, cancel):
+    disk_guard.check(dst)
     with tempfile.TemporaryDirectory(dir=dst.parent) as temp:
         audio = Path(temp)/'sound.wav'
         if asset['hasAudio']:
             _audio(audio, asset, a, z, cancel)
             if asset['kind']=='audio':
+                disk_guard.check(dst)
                 audio.replace(dst)
                 return
         rate = min(Fraction(60), Fraction(asset.get('rate') or '30'))
@@ -54,6 +70,7 @@ def _encode(dst, asset, a, z, cancel):
             else:
                 cmd += ['-c:v','libx264','-preset','ultrafast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart']
             cmd += ['-g','12','-threads','3',str(tmp)]
+            disk_guard.check(tmp)
             with subprocess.Popen(cmd,stdin=subprocess.PIPE,creationflags=0x08000000) as proc:
                 n = 0
                 current = first
@@ -64,12 +81,17 @@ def _encode(dst, asset, a, z, cancel):
                         pixels=current[1].reformat(width=w,height=h,format=fmt).to_ndarray()
                         data=(np.rot90(pixels,turns) if turns else pixels).tobytes()
                         while n<count and n/float(rate)<end:
-                            if cancel.is_set():raise InterruptedError()
+                            _check_encoder(proc, tmp, cancel)
                             proc.stdin.write(data)
                             n += 1
                     current=following
                 proc.stdin.close()
-                if proc.wait():raise ValueError('倒放预览生成失败')
+                while proc.poll() is None:
+                    _check_encoder(proc, tmp, cancel)
+                    try:proc.wait(timeout=.1)
+                    except subprocess.TimeoutExpired:continue
+                if proc.returncode:raise ValueError('倒放预览生成失败')
+            disk_guard.check(tmp)
             tmp.replace(dst)
 
 
@@ -85,7 +107,9 @@ def preview(db,ident,clip_id):
         key=hashlib.sha256(repr((asset['path'],asset['stamp'],a,z)).encode()).hexdigest()
     with _lock:
         if db.stopping.is_set():raise InterruptedError()
-        if _folder is None:_folder=tempfile.TemporaryDirectory(prefix='S3Reverse-',ignore_cleanup_errors=True)
+        if _folder is None:
+            disk_guard.check(tempfile.gettempdir())
+            _folder=tempfile.TemporaryDirectory(prefix='S3Reverse-',ignore_cleanup_errors=True)
         root=Path(_folder.name)
         dst=root/(key+('.wav' if asset['kind']=='audio' else '.webm' if asset.get('alpha') else '.mp4'))
         if not dst.exists():_encode(dst,asset,a,z,db.stopping)

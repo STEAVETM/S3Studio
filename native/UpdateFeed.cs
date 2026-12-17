@@ -35,11 +35,12 @@ namespace S3Studio
         // An exclusive file handles simultaneous launches of the project centre,
         // editor and standalone library. Only a successful read advances the clock.
         internal static async Task<UpdateFeed> CheckStartupAsync(bool enabled, string home, Version current,
-            CancellationToken cancel, HttpMessageHandler handler = null)
+            CancellationToken cancel, HttpMessageHandler handler = null, Action beforeWrite = null)
         {
             if (!enabled) return null;
             try
             {
+                if (beforeWrite != null) beforeWrite();
                 using (var stamp = File.Open(Path.Combine(home, "UpdateCheck.utc"), FileMode.OpenOrCreate,
                                               FileAccess.ReadWrite, FileShare.None))
                 {
@@ -51,6 +52,7 @@ namespace S3Studio
                     }
                     var feed = await ReadAsync(current, cancel, handler).ConfigureAwait(false);
                     cancel.ThrowIfCancellationRequested();
+                    if (beforeWrite != null) beforeWrite();
                     stamp.Position = 0;
                     stamp.Write(BitConverter.GetBytes(DateTime.UtcNow.Ticks), 0, 8);
                     stamp.SetLength(8);

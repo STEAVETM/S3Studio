@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import disk_guard
 import re
 import struct
 import threading
@@ -50,6 +51,8 @@ def _drafts(db):
 
 
 def _stage(db, items):
+    items = list(items)
+    disk_guard.check(db.home, sum(len(raw) for _, raw in items))
     with catalog.atomic(db):
         _drafts(db)
         db.db.executemany('INSERT INTO temp.cover_drafts VALUES(?,?)', items)
@@ -292,6 +295,7 @@ def action(db, d, choose):
     if op == 'confirm':
         sources = _validate(d.get('design'))
         png = _input_png(d)
+        disk_guard.check(db.home, len(png))
         for ident in sources:
             raw, path = _source(db, ident)
             digest = _sha(raw)

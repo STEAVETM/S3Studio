@@ -13,6 +13,7 @@ import uuid
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+import disk_guard
 
 SCHEMA = 2
 BACKUP_LIMIT = 5
@@ -174,9 +175,10 @@ def _copy_media(source, target, stamp=None):
     _check(source)
     if stamp and _stamp(source) != stamp:
         raise ValueError(f'旧工程素材已变化 · {source.name}')
+    disk_guard.check(target, source.stat().st_size)
     target.parent.mkdir(parents=True, exist_ok=True)
     with source.open('rb') as src, target.open('xb') as dst:
-        shutil.copyfileobj(src, dst, 1024 * 1024)
+        disk_guard.copy(src, dst, target)
     shutil.copystat(source, target)
     if stamp and _stamp(target) != stamp:
         raise ValueError(f'无法验证迁移素材 · {source.name}')
@@ -213,13 +215,15 @@ def _snapshot(source, target):
             raise ValueError('旧版数据库不存在或为空')
         for p, stamp in zip(paths, before):
             if stamp:
-                shutil.copyfile(p, Path(tmp) / p.name)
+                disk_guard.check(tmp, p.stat().st_size)
+                with p.open('rb') as src, (Path(tmp) / p.name).open('xb') as dst:
+                    disk_guard.copy(src, dst, tmp)
         if before != [_file_mark(p) for p in paths]:
             raise ValueError('复制期间旧库发生变化，请关闭旧版后重试')
         with closing(sqlite3.connect(Path(tmp) / source.name)) as src, closing(sqlite3.connect(target)) as dst:
             src.execute('PRAGMA trusted_schema=OFF')
             _validate_schema(src, True)
-            src.backup(dst)
+            _backup(src, dst, target)
             dst.execute('PRAGMA journal_mode=DELETE')
             _verify(dst)
 
@@ -250,6 +254,11 @@ def _migrate(old, home):
     if before != [_file_mark(p) for p in paths]:
         raise ValueError('迁移期间旧库发生变化，请关闭旧版后重试')
 
+def _backup(src, dst, target):
+    size = src.execute('PRAGMA page_size').fetchone()[0]
+    disk_guard.check(target, size * src.execute('PRAGMA page_count').fetchone()[0])
+    src.backup(dst, pages=256, progress=lambda status, left, total: disk_guard.check(target, left * size))
+
 class Project:
     def __init__(self, path, create=False, legacy=None):
         self._fd = None
@@ -262,6 +271,7 @@ class Project:
             if legacy is not None and not create:
                 raise ValueError('仅新建工程时可以迁移旧库')
             if create:
+                disk_guard.check(self.root)
                 self.root.mkdir(parents=True, exist_ok=True)
                 _check(self.root, directory=True)
                 if any(self.root.iterdir()):
@@ -407,11 +417,12 @@ class Project:
             created = _now()
             suffix = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f') + '-' + uuid.uuid4().hex[:8]
             target = self.autosave / (prefix + suffix + '.db')
+            disk_guard.check(self.autosave)
             try:
                 with tempfile.TemporaryDirectory(dir=self.autosave, prefix='.backup-') as directory:
                     tmp = Path(directory) / 'snapshot.db'
                     with closing(sqlite3.connect(tmp)) as dst:
-                        db.db.backup(dst)
+                        _backup(db.db, dst, self.autosave)
                         dst.execute('PRAGMA journal_mode=DELETE')
                         _verify(dst)
                     tmp.rename(target)

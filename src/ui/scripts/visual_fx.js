@@ -31,7 +31,9 @@ function load(name,refresh){
 function prepare(effects,refresh){
  for(const c of effects){
   for(const kind of [c.transition,c.edgeIn?.kind,c.edgeOut?.kind])if(mattes[kind])load(mattes[kind],refresh)
-  for(const f of c.effects||[])if(f.enabled&&resources[f.id])load(resources[f.id],refresh)
+  for(const f of c.effects||[]){
+   if(resources[f.id]&&(f.enabled||c.keyframes?.['fx.'+f.id+'.enabled']?.some(k=>k.value)))load(resources[f.id],refresh)
+  }
  }
 }
 function dependency(name,refresh){return load(name,refresh).state}
@@ -154,8 +156,24 @@ function shapeMask(ctx,w,h,p,mix){
  }
  ctx.putImageData(frame,0,0)
 }
+// Match _pencil_grain in render_video.py. Two crossing sets of strokes
+// share fixed paper coordinates, including when seeking backwards.
+let paperGrain
+function pencilGrain(){
+ if(paperGrain)return paperGrain
+ const tile=new Int8Array(256*256)
+ for(let i=0;i<tile.length;i++){
+  const x=i&255,y=i>>8
+  let n=(i*25173+13849)&65535
+  n=((n^(n>>7))*17431)&65535
+  const a=Math.abs(((2*x+3*y+(n&3))&15)-8),b=Math.abs(((3*x-2*y+((n>>2)&3))&31)-16)
+  tile[i]=Math.floor(((n>>8)-128)/5)+(4-a)*4+(8-b)
+ }
+ return paperGrain=tile
+}
 function illustrate(ctx,tmp,w,h,fx,mix){
  const frame=ctx.getImageData(0,0,w,h),a=frame.data,pencil=fx.id==='pencil'
+ const grain=pencil&&pencilGrain()
  fit(tmp,w,h);tmp.save();tmp.globalCompositeOperation='copy'
  tmp.filter='blur('+Math.max(.45,(fx.detail??5)*1.9*Math.min(w/1920,h/1080))+'px)'
  tmp.drawImage(ctx.canvas,0,0);tmp.restore()
@@ -163,8 +181,13 @@ function illustrate(ctx,tmp,w,h,fx,mix){
  for(let i=0;i<a.length;i+=4){
   const l=.299*a[i]+.587*a[i+1]+.114*a[i+2],m=.299*b[i]+.587*b[i+1]+.114*b[i+2]
   if(pencil){
-   const ink=.88*Math.min(255,255*Math.min(255,l+4)/Math.min(255,m+4))+.12*l
-   for(let j=i;j<i+3;j++)a[j]+=(ink-a[j])*mix
+   const paper=Math.min(255,255*Math.min(255,l+4)/Math.min(255,m+4))
+   const px=i/4,texture=grain[((Math.floor(px/w)&255)<<8)+(px%w&255)]
+   const shade=42-.52*(255-paper)-.20*l+texture*(1-l/255)
+   for(let j=i;j<i+3;j++){
+    const color=Math.max(0,Math.min(255,1.03*(.8*a[j]+.2*b[j])+shade))
+    a[j]+=(color-a[j])*mix
+   }
   }else{
    const edge=Math.max(0,m-l)
    for(let j=i;j<i+3;j++){
@@ -446,5 +469,5 @@ function edge(ctx,src,w,h,{kind,u,incoming,center},refresh,layer=false){
  ctx.restore()
 }
 let padding=null,flatten=null,plate=null
-window.S3Visual={sampled,prepare,dependency,resources,mattes,notices,fit,surface,apply,centred,edge,paired,pair,release(){masks.clear();padding=flatten=plate=field=null}}
+window.S3Visual={sampled,prepare,dependency,resources,mattes,notices,fit,surface,apply,centred,edge,paired,pair,rays:()=>masks.get('hit-rays')?.image,release(){masks.clear();padding=flatten=plate=field=null}}
 })()

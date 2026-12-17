@@ -7,13 +7,29 @@ from contextlib import closing
 from fractions import Fraction
 from pathlib import Path
 
+import disk_guard
 from refine import av
 from render_audio import RATE, audio_frame, mix_blocks
 from render_video import pictures
 from sequence import check_file, layout
 
-PROFILES = {'sample': ((1280, 720), 30, 'veryfast', '20', 192000),
-            'master': ((1920, 1080), 60, 'fast', '17', 256000)}
+WIDTHS = {480: 854, 720: 1280, 1080: 1920}
+PROFILES = {f'{h}p{fps}': ((w, h), fps, 'fast', '17', 256000)
+            for h, w in WIDTHS.items() for fps in (30, 60)}
+for alias, name in (('sample', '720p30'), ('master', '1080p60')):
+    PROFILES[alias] = PROFILES[name]
+
+
+def output_profile(data):
+    if 'resolution' not in data and 'fps' not in data:
+        profile = data.get('profile')
+        if isinstance(profile, str) and profile in PROFILES:
+            return profile
+    else:
+        height, fps = data.get('resolution'), data.get('fps')
+        if type(height) is int and height in WIDTHS and type(fps) is int and fps in (30, 60):
+            return f'{height}p{fps}'
+    raise ValueError('请选择 480P、720P 或 1080P 和 30 或 60 帧/秒')
 
 
 def _check_inputs(assets, cancel):
@@ -62,8 +78,12 @@ def _encode(path, project, assets, profile, mask, count, cancel, progress, cover
                                        dst_color_primaries=1, dst_color_trc=1, threads=2)
                 yuv.pts = i
                 yuv.time_base = clock
-                out.mux(video.encode(yuv))
-                out.mux(sound.encode(audio_frame(next(blocks), i * samples)))
+                for packet in video.encode(yuv):
+                    disk_guard.check(path, packet.size)
+                    out.mux(packet)
+                for packet in sound.encode(audio_frame(next(blocks), i * samples)):
+                    disk_guard.check(path, packet.size)
+                    out.mux(packet)
                 now = time.monotonic()
                 if now >= next_update:
                     suffix = f' · AI 补帧 {report["interpolated"]} 帧' if report else ''
@@ -75,7 +95,9 @@ def _encode(path, project, assets, profile, mask, count, cancel, progress, cover
             for packet in stream.encode(None):
                 if cancel.is_set():
                     raise InterruptedError()
+                disk_guard.check(path, packet.size)
                 out.mux(packet)
+        disk_guard.check(path)
     return report
 
 
@@ -117,6 +139,7 @@ def run(project, folder, profile, mask, cancel, progress, cover_png=None):
         raise ValueError('时间线为空或超过两小时')
     count = max(1, math.ceil((timeline['seconds'] - 1e-6) * PROFILES[profile][1]))
     try:
+        disk_guard.check(folder, len(cover_png or b''))
         _check_inputs(assets, cancel)
         progress(0, '正在准备编码器')
         report = _encode(temp, timeline, assets, profile, mask, count, cancel, progress, cover_png)
@@ -127,14 +150,18 @@ def run(project, folder, profile, mask, cancel, progress, cover_png=None):
         if report:
             if stats.exists():
                 raise FileExistsError('输出目录已有效果报告')
-            stats_temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf8')
+            data = json.dumps(report, ensure_ascii=False, indent=2).encode('utf8')
+            disk_guard.check(stats_temp, len(data))
+            stats_temp.write_bytes(data)
             sidecars.append((stats_temp, stats))
         if cover_png is not None:
+            disk_guard.check(still_temp, len(cover_png))
             still_temp.write_bytes(cover_png)
             sidecars.append((still_temp, still))
         progress(1, '成片已通过检查')
         if cancel.is_set():
             raise InterruptedError()
+        disk_guard.check(folder)
         published = []
         try:
             for source, target in sidecars:

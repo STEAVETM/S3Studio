@@ -77,6 +77,9 @@ namespace S3Studio
             {
                 var skipped = new Fixture(newer);
                 Assert(run(false, skipped) == null && skipped.Requests == 0 && !File.Exists(stamp));
+                Assert(UpdateFeed.CheckStartupAsync(true, home.FullName, Current, CancellationToken.None, skipped,
+                    () => { throw new IOException("Low disk space"); }).GetAwaiter().GetResult() == null);
+                Assert(skipped.Requests == 0 && !File.Exists(stamp));
                 Fails<HttpRequestException>(() => run(true, new Fixture("offline")));
                 var found = run(true, new Fixture(newer));
                 Assert(found != null && found.RequiredSince == new Version(2, 0, 23));

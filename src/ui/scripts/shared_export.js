@@ -209,6 +209,7 @@ async function act(action){
  try{
   const params=action==='start'?{items:batch,size:ui('Size').value,fps:ui('Fps').value}:{exportId:task.id}
   const data=await request(action,params)
+  if(action==='open'&&data.folder)window.chrome?.webview?.postMessage('focusExport:'+data.folder)
   if(action==='start'&&data.dismissed){notice='已取消选择文件夹，导出未开始。';return}
   if(action==='start')setup=false
   accept(data)

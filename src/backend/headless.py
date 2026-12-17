@@ -1,6 +1,7 @@
 """Project-bound local automation. This process never creates a web server or GUI."""
 import os, json, re
 from pathlib import Path
+import disk_guard
 import agent_api, environment, project
 
 class Headless:
@@ -104,6 +105,7 @@ class Headless:
             import library_export
             if self.workspace.resolve()!=self.workspace:raise ValueError('授权工作区位置已更改')
             def target():
+                if not self.workspace.is_dir():disk_guard.check(self.workspace)
                 self.workspace.mkdir(parents=True,exist_ok=True)
                 if self.workspace.resolve()!=self.workspace:raise ValueError('授权工作区位置已更改')
                 return self.workspace

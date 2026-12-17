@@ -12,6 +12,7 @@ import threading
 import time
 
 import environment
+import disk_guard
 import shared_catalog as catalog
 
 
@@ -47,6 +48,7 @@ def keep_original(path):
     """Permanently protect a managed file selected as input in its own right."""
     path=Path(path)
     if path.parent.name!='原录像' or not (environment.shared_index()/'catalog.db').exists():return
+    disk_guard.check(environment.shared_index())
     with catalog._open() as c,c:
         c.execute('BEGIN IMMEDIATE')
         if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recording_copies'").fetchone():
@@ -66,7 +68,7 @@ def _status(path):
     return info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns
 
 
-def _hash(file,cancel,output=None):
+def _hash(file,cancel,output=None,destination=None):
     digest=hashlib.sha256()
     report=_timing.get()
     if report:
@@ -79,7 +81,9 @@ def _hash(file,cancel,output=None):
         chunk=file.read(4*1024*1024)
         if not chunk:break
         digest.update(chunk)
-        if output is not None:output.write(chunk)
+        if output is not None:
+            disk_guard.check(destination,len(chunk))
+            output.write(chunk)
         if report:
             done+=len(chunk)
             report(stage,done/total)
@@ -214,6 +218,7 @@ def _existing(folder,digest,cancel,source,size,allowed):
 
 def _copy(source,stream,before,stamp,digest,folder,cancel):
     directory=folder/'原录像'
+    disk_guard.check(directory,before[2])
     _mkdir(directory)
     if shutil.disk_usage(directory).free<before[2]:
         raise ValueError('素材库磁盘空间不足，无法归档完整原录像')
@@ -222,10 +227,11 @@ def _copy(source,stream,before,stamp,digest,folder,cancel):
     try:
         with os.fdopen(fd,'wb') as output:
             stream.seek(0)
-            if _hash(stream,cancel,output)!=digest:raise ValueError('归档期间原录像已变化')
+            if _hash(stream,cancel,output,temp)!=digest:raise ValueError('归档期间原录像已变化')
             output.flush()
             os.fsync(output.fileno())
         _stable(source,before,stamp)
+        disk_guard.check(directory)
         if _status(temp)[2]!=before[2]:raise ValueError('录像复制不完整')
         os.utime(temp,ns=(time.time_ns(),before[3]))
         identity=catalog.file_identity(temp.lstat())
@@ -258,6 +264,8 @@ def archive(path,*,stamp=None,allowed=None,cancel=None):
     folder=Path(settings['sharedFolder']) if managed else source.parent
     _valid_path(folder)
     _check(cancel)
+    disk_guard.check(settings['sharedIndex'])
+    if managed:disk_guard.check(folder)
     try:
         catalog._directory(source.parent)
         before=_status(source)
@@ -270,6 +278,7 @@ def archive(path,*,stamp=None,allowed=None,cancel=None):
                 current=environment.preferences()
                 if any(settings.get(k)!=current.get(k) for k in ('sharedFolder','sharedIndex','autoArchive')):
                     raise ValueError('归档设置已更改，请重试')
+                disk_guard.check(current['sharedIndex'])
                 result=catalog.register_recording(target,folder,catalog._fingerprint(target)[0],
                                                     source,actual,digest,managed=managed,
                                                     owner=_owner.get(),identity=identity,publishing=_publishing.get())

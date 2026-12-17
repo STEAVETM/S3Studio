@@ -1,7 +1,7 @@
 """One local export queue per window or stdio client. No project database required."""
 from pathlib import Path
 import csv, os, re, threading, uuid, time
-import shared_import
+import disk_guard, shared_import
 from task_eta import Estimate
 
 _lock=threading.RLock()
@@ -49,6 +49,7 @@ def _run(job,stop,items,size,fps,root):
         _check(stop)
         directory=root/('S3素材_'+time.strftime('%Y%m%d_%H%M%S')+'_'+job['id'][:6])
         if not root.is_dir() or root.resolve()!=root:raise ValueError('导出位置已变化或无法访问')
+        disk_guard.check(root)
         directory.mkdir(exist_ok=False)
         with _lock:job.update(folder=str(directory))
         with (directory/'素材清单.csv').open('x',encoding='utf-8-sig',newline='') as file:
@@ -57,6 +58,7 @@ def _run(job,stop,items,size,fps,root):
             file.flush()
             for n,entry in enumerate(items):
                 _check(stop)
+                disk_guard.check(directory)
                 with _lock:job.update(name=entry['name'])
                 if directory.resolve()!=directory:raise ValueError('导出目录已更改')
                 item=shared_import.inspect(entry)
@@ -68,6 +70,7 @@ def _run(job,stop,items,size,fps,root):
                         job['progress']=min(.99999,(completed+fraction*weights[n])/total)
                         if job is _job and _timer:_timer.advance(job['progress'])
                 media_export.write(item,target,size,fps,stop,update)
+                disk_guard.check(directory)
                 video=item['kind']=='video'
                 z=item['z'] if item['clip'] else item.get('duration','')
                 table.writerow(map(_cell,[n+1,target.name,Path(item['path']).name,item['name'],
@@ -119,6 +122,7 @@ def action(db,data,choose=None,*,allowed=None,owner=None):
         if not raw:return dict(dismissed=True)
         root=Path(raw).resolve(strict=True)
         if not root.is_dir():raise ValueError('请选择已存在的文件夹')
+        disk_guard.check(root)
         # Recheck fingerprints and versions after the potentially long native dialog.
         if shared_import._resolve(db,selected,allowed)!=items:raise ValueError('所选素材已更新，请刷新后重选')
         with _lock:

@@ -2,6 +2,7 @@
 import bisect, copy, datetime, hashlib, json, math, threading, uuid, zlib
 from contextlib import closing
 from pathlib import Path
+import disk_guard
 from functools import lru_cache
 import catalog, editor, effects, keyframes, captions
 from library import MEDIA, fingerprint
@@ -299,9 +300,11 @@ def peaks(db,ident):
     if m['kind']!='audio':raise ValueError('这里只读取纯音频波形')
     path=check_file(m)
     folder=db.home/'波形'/catalog.revision([m['id'],m['stamp']])
-    folder.mkdir(parents=True,exist_ok=True)
     target=folder/'peaks.bin'
-    if not target.is_file():editor.analyse(path,folder)
+    if not target.is_file():
+        disk_guard.check(folder)
+        folder.mkdir(parents=True,exist_ok=True)
+        editor.analyse(path,folder)
     return target.read_bytes()
 
 def rough(db,content=None,strict=True):
@@ -654,6 +657,7 @@ def _register_file(db,m,raw,created):
     from project import _check
     path=Path(m['path'])
     _check(db.home,directory=True)
+    disk_guard.check(path.parent,0 if path.is_file() else len(raw))
     path.parent.mkdir(exist_ok=True)
     _check(path.parent,directory=True)
     row=db.query('SELECT data FROM assets WHERE id=?',m['id'])

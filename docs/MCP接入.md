@@ -57,7 +57,7 @@ codex mcp remove s3studio2_desktop
 | 直接精剪 | 普通视频、图片或音频用 import_source 的 fine 模式。list_assets 取得素材 ID，get_fine 后 edit_fine 添加至相应轨道。素材库导入保留区间，需要显式加到时间线。 |
 | 粗剪 | 配乐用 import_source 的 music 模式，带上 get_sequence 返回的 revision。重新读取版本后 auto_edit 或 apply_edit。标星可用 add_marker 和 set_marker_visible。set_clip_weapon 只记录已经确认的武器。 |
 | 精剪 | get_fine 取得最新版本，sync_fine 同步粗剪。edit_fine 提交批量命令，fine_history 撤销或重做。list_versions、restore_version 用于历史恢复。 |
-| 交付 | render_video 指定 timeline、revision、profile 和 mask。轮询 render_status，只有状态为 done 才能交付 output。export_sequence 导出粗剪记录。project_health 检查媒体，backup_project 备份。最后 close_project。 |
+| 交付 | render_video 指定 timeline、revision、resolution（整数 480、720 或 1080）、fps（整数 30 或 60）和 mask。轮询 render_status，只有状态为 done 才能交付 output。export_sequence 导出粗剪记录。project_health 检查媒体，backup_project 备份。最后 close_project。 |
 
 后台默认可以操作所选工程。素材库检索范围包括 --media-root 授权的媒体和经过核验的对应归档副本。单个副本的访问资格不会扩展到同目录的其他文件。重新打开工程时请保留原来的来源授权。工程里的待导入目录也可由 list_inbox 和 import_media 使用。工具不会按素材名或视频内的文字自行改变授权。
 
@@ -232,7 +232,7 @@ V1 按 `index` 排序。所有轨道最晚的素材结束点决定序列总时�
 }
 ~~~
 
-`effects` 为该片段的完整效果列表。设 enabled 为 false 可停用，传空数组可移除，省略字段则保留已有设置。新增片段的 add 操作同样支持 effects。用 `render_video` 提交 timeline 为 fine、profile 为 master 的导出，提供最新 revision 与 mask。用 `render_status` 等待 done，检查 effectReport 的 backend、interpolated、skippedCuts、skippedTiming 和 skippedEnds。没有启用的补帧片段或选择 sample 时不生成补帧报告。原片、画面授权和导出路径规则不变。
+`effects` 为该片段的完整效果列表。设 enabled 为 false 可停用，传空数组可移除，省略字段则保留已有设置。新增片段的 add 操作同样支持 effects。用 `render_video` 提交 timeline 为 fine、resolution 为 1080、fps 为 60 的导出，提供最新 revision 与 mask。用 `render_status` 等待 done，检查 effectReport 的 backend、interpolated、skippedCuts、skippedTiming 和 skippedEnds。没有启用的补帧片段或选择 30 fps 时不生成补帧报告。原片、画面授权和导出路径规则不变。
 
 ## 击杀点和入选片段
 

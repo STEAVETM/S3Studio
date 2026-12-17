@@ -1,6 +1,7 @@
 """Project-side public library operations, including archive-on-save."""
 import functools, threading
 from pathlib import Path
+import disk_guard
 import environment, managed_media, match_items, shared_catalog, shared_import
 
 def _check(db,agent,epoch):
@@ -120,7 +121,9 @@ def run(db,action,a,*,allowed=None,agent=False):
         return scan(root['path'])
     if action=='default' and not agent:
         p=Path(environment.preferences()['sharedFolder'])
-        if not p.is_dir():p.mkdir(exist_ok=True,parents=True)
+        if not p.is_dir():
+            disk_guard.check(p)
+            p.mkdir(exist_ok=True,parents=True)
         return scan(p)
     raise ValueError('未知素材库操作')
 

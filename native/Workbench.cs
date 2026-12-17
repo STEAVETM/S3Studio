@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -220,6 +221,78 @@ namespace S3Studio
             }, false);
         }
 
+        // The project engine has already opened a validated local folder.
+        // This bridge only foregrounds an existing Explorer at that exact path.
+        // It never launches a path or accepts a window handle from web content.
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        static extern int GetClassName(IntPtr hwnd, StringBuilder name, int limit);
+
+        static void ReleaseShell(object item)
+        {
+            if (item != null && Marshal.IsComObject(item)) Marshal.ReleaseComObject(item);
+        }
+
+        internal static IntPtr FindExplorer(string path)
+        {
+            object shell = null, windows = null;
+            try
+            {
+                shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true));
+                windows = ((dynamic)shell).Windows();
+                int count = ((dynamic)windows).Count;
+                for (int i = 0; i < count; i++)
+                {
+                    object item = null;
+                    try
+                    {
+                        item = ((dynamic)windows).Item(i);
+                        if (item == null) continue;
+                        dynamic tab = item;
+                        Uri location;
+                        if (!Uri.TryCreate((string)tab.LocationURL, UriKind.Absolute, out location)
+                            || !location.IsFile || !String.Equals(location.LocalPath.TrimEnd('\\'), path.TrimEnd('\\'),
+                                StringComparison.OrdinalIgnoreCase)) continue;
+                        var hwnd = new IntPtr((int)tab.HWND);
+                        var name = new StringBuilder(64);
+                        if (GetClassName(hwnd, name, name.Capacity) > 0 && name.ToString() == "CabinetWClass")
+                            return hwnd;
+                    }
+                    catch (Exception) { } // A tab can close during enumeration.
+                    finally { ReleaseShell(item); }
+                }
+            }
+            finally { ReleaseShell(windows); ReleaseShell(shell); }
+            return IntPtr.Zero;
+        }
+
+        int focusRequest;
+        async void FocusExport(string path)
+        {
+            int ticket = ++focusRequest;
+            try
+            {
+                // Explorer may reuse a minimized window or finish navigation later.
+                // Keep shell enumeration off the editor's rendering thread.
+                for (int i = 0; i < 12; i++)
+                {
+                    IntPtr hwnd = await Task.Run(() => FindExplorer(path));
+                    if (closing || IsDisposed || ticket != focusRequest) return;
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        if (IsIconic(hwnd)) ShowWindowAsync(hwnd, 9);
+                        if (GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd)) return;
+                    }
+                    await Task.Delay(100);
+                    if (closing || IsDisposed || ticket != focusRequest || (!ContainsFocus && GetForegroundWindow() != Handle)) return;
+                }
+            }
+            catch (Exception) { } // Folder opening works even without Shell automation.
+        }
+
         void MessageFromWorkbench(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (closing || !connected || !engine.SameOrigin(e.Source) ||
@@ -227,6 +300,11 @@ namespace S3Studio
             string command;
             try { command = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
+            if (command != null && command.StartsWith("focusExport:", StringComparison.Ordinal))
+            {
+                FocusExport(command.Substring("focusExport:".Length));
+                return;
+            }
             if (command == "quit") BeginInvoke(new Action(Close));
             if (command == "preferences") BeginInvoke(new Action(async delegate {
                 if (closing || !Preferences.Edit(this) || closing || IsDisposed) return;

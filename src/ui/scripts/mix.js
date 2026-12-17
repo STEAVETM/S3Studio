@@ -330,11 +330,11 @@
   const line=$('deliveryEffects'),{active=0,bypassed=0,masked=0,maskOff=0}=renderEffects||{}
   line.hidden=!active&&!bypassed&&!masked&&!maskOff||db.render?.status==='running'
   if(line.hidden)return
-  const master=$('profile').value==='master'
+  const interpolate=$('renderFps').value==='60'
   const mask=$('mask').value,notes=[]
-  line.classList.toggle('sample',!!active&&!master||!!masked&&mask==='off')
+  line.classList.toggle('sample',!!active&&!interpolate||!!masked&&mask==='off')
   if(active||bypassed)notes.push('AI 补帧　'+[active?active+' 段已启用':'',bypassed?bypassed+' 段已停用':''].filter(Boolean).join('，')+
-   (!active?'':master?'　·　补至 60 fps':'　·　30 fps 跳过补帧'))
+   (!active?'':interpolate?'　·　补至 60 fps':'　·　30 fps 跳过补帧'))
   if(masked||maskOff){
    const counts=[masked?masked+' 段已启用':'',maskOff?maskOff+' 段已停用':''].filter(Boolean).join('，')
    notes.push('逐段遮名　'+counts+'。'+(mask==='off'?
@@ -343,7 +343,7 @@
   }
   line.textContent=notes.join('\n')
  }
- $('profile').addEventListener('change',effectNotice)
+ $('renderFps').addEventListener('change',effectNotice)
  $('mask').addEventListener('change',effectNotice)
  function status(){
   if($('agents').open)syncAccess()
@@ -357,20 +357,21 @@
   effectNotice()
   $('renderTask').hidden=!r
   $('startRender').hidden=active
+  $('startRender').textContent=renderBusy&&!active?'选择位置…':'导出'
   $('stopRender').hidden=!active
   $('stopRender').disabled=renderBusy
-  $('profile').disabled=$('mask').disabled=active||renderBusy
+  $('renderResolution').disabled=$('renderFps').disabled=$('mask').disabled=active||renderBusy
   $('startRender').disabled=renderBusy||!renderRevision||renderTimeline==='rough'&&!db.sequence.length||writing
   if(!r)return
   const state={running:'渲染中',cancelled:'已取消',done:'已完成',error:'导出失败'}
-  $('renderLabel').textContent=timelineLabel(r.timeline)+(r.version?' #'+r.version:'')+' · '+(r.profile==='master'?'1080p60':'720p30')+'　'+state[r.status]
+  $('renderLabel').textContent=timelineLabel(r.timeline)+(r.version?' #'+r.version:'')+' · '+r.resolution+'p · '+r.fps+' fps　'+state[r.status]
   $('renderPercent').textContent=percent
   $('renderBar').value=r.progress||0
   $('renderEta').hidden=!active||!r.eta
   $('renderEta').textContent=active&&r.eta?(r.eta.stage==='封装与检查'?'正在收尾…':taskEta(r.eta)):''
   $('renderMessage').textContent=r.message||''
   $('renderMessage').classList.toggle('warning',r.status==='error')
-  $('renderFolder').textContent=r.folder||''
+  $('renderFolder').textContent=r.output||r.target||r.folder||''
  }
  bind('deliver',async()=>{
   pauseWorkspace();await pending
@@ -395,14 +396,17 @@
   if(renderBusy)return
   renderBusy=true;$('renderError').textContent='';status()
   try{
-   if(start)await post('render',{timeline:renderTimeline,profile:$('profile').value,mask:$('mask').value,revision:renderRevision})
+   if(start){
+    const result=await post('render',{timeline:renderTimeline,resolution:+$('renderResolution').value,fps:+$('renderFps').value,mask:$('mask').value,revision:renderRevision})
+    if(result.dismissed)toast('已取消选择，未开始导出')
+   }
    else await post('stopRender',{renderId:db.render?.id})
   }catch(e){$('renderError').textContent=e.message;await refresh(true)}
   finally{renderBusy=false;status()}
  }
  bind('startRender',()=>render(true))
  bind('stopRender',()=>render(false))
- bind('openRenderFolder',async()=>{try{await api('folder')}catch(e){$('renderError').textContent=e.message}})
+ bind('openRenderFolder',async()=>{try{await api('folder',{moviesOnly:true})}catch(e){$('renderError').textContent=e.message}})
  function view(){
   const part=byId.get(cur?.id)
   return {job:part?job?.id:null,time:part?part.at+clamp(v.currentTime-part.a,0,part.z-part.a):0,

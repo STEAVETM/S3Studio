@@ -9,6 +9,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+import disk_guard
 import environment
 
 # Mirror sequence's extension sets without starting the analysis engine on a query.
@@ -85,8 +86,9 @@ def _connect(path):
             time.sleep(.005 * 2**attempt)
 
 @contextmanager
-def _open():
+def _open(*, writing=False):
     folder = environment.shared_index()
+    if writing or not (folder / 'catalog.db').is_file():disk_guard.check(folder)
     ancestor = folder
     while not ancestor.exists() and ancestor != ancestor.parent:
         ancestor = ancestor.parent
@@ -158,7 +160,7 @@ def scan(folder):
     except (OSError, TypeError) as exc:
         raise ValueError('素材库目录不存在或无法读取') from exc
     ident = _key(root)
-    with _open() as c:
+    with _open(writing=True) as c:
         start = c.execute('SELECT generation FROM roots WHERE id=?', (ident,)).fetchone()
         c.execute('CREATE TEMP TABLE seen(id TEXT PRIMARY KEY,path,name,kind,stamp,modified,bytes)')
         # Reading the directory must not hold a shared DB read transaction either.
@@ -166,6 +168,7 @@ def scan(folder):
             c.execute('BEGIN')
             c.executemany('INSERT INTO seen VALUES(?,?,?,?,?,?,?)', _walk(root))
         _directory(root)
+        disk_guard.check(environment.shared_index())
         now, batch = time.time(), _id()
         with c:
             c.execute('BEGIN IMMEDIATE')
@@ -225,7 +228,7 @@ def register_recording(path,root,stamp,origin,original,digest,*,managed,
     media=Path(path)
     actual,modified,size=_fingerprint(media)
     if actual!=stamp:raise ValueError('归档录像已变化，请重试')
-    with _open() as c,c:
+    with _open(writing=True) as c,c:
         c.execute('BEGIN IMMEDIATE')
         c.execute('''CREATE TABLE IF NOT EXISTS recording_origins(
           source TEXT NOT NULL REFERENCES files(id), stamp TEXT NOT NULL, path TEXT NOT NULL,
@@ -382,7 +385,7 @@ def _edit(ident, revision, tags, allowed, segment=None, game_mode=None,recording
     if item['revision'] != revision:
         raise ValueError('素材已更新，请刷新后再操作')
     labels = _with_mode(labels, item, game_mode, segment is not None)
-    with _open() as c, c:
+    with _open(writing=True) as c, c:
         scope = _scope(c, allowed)
         c.execute('BEGIN IMMEDIATE')
         current = _read(c, ident, scope)
@@ -437,7 +440,7 @@ def _related(c,file,scope):
 
 def publish_match(match, recording, allowed=None):
     """Preserve a verified interval and any manually edited labels on repeat saves."""
-    with _open() as c, c:
+    with _open(writing=True) as c, c:
         scope=_scope(c,allowed)
         c.execute('BEGIN IMMEDIATE')
         file=_recording(c,recording,scope)
@@ -469,7 +472,7 @@ def publish_match(match, recording, allowed=None):
 
 def publish_picks(batch, *, allowed=None):
     """Commit selected intervals atomically after all recordings are available."""
-    with _open() as c, c:
+    with _open(writing=True) as c, c:
         scope = _scope(c,allowed)
         c.execute('BEGIN IMMEDIATE')
         c.execute('''CREATE TABLE IF NOT EXISTS saved_picks(
@@ -530,7 +533,7 @@ def publish_picks(batch, *, allowed=None):
 
 def set_removed(ident,revision,removed):
     if not isinstance(removed,bool):raise ValueError('移除状态无效')
-    with _open() as c, c:
+    with _open(writing=True) as c, c:
         c.execute('BEGIN IMMEDIATE')
         item=_read(c,ident,'roots')
         if item['revision']!=revision:raise ValueError('素材已变化，请刷新重试')

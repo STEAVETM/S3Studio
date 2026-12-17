@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 
+import disk_guard
 from library import FF, fingerprint
 from refine import av
 
@@ -30,6 +31,7 @@ def _copy(src, dest, cancel, progress):
             block = inp.read(min(1024 * 1024, length-done))
             if not block:
                 raise ValueError('复制时原素材发生变化')
+            disk_guard.check(dest, len(block))
             out.write(block)
             done += len(block)
             progress(.98 * done / length)
@@ -81,6 +83,8 @@ def _execute(cmd, duration, cancel, progress):
                                       b'out_time', b'dup_frames=', b'drop_frames=', b'speed=', b'progress=')):
                 errors.append(line.decode('utf8', 'replace').strip())
     _check(cancel)
+    dest = Path(cmd[-1])
+    disk_guard.check(dest)
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
         reader = threading.Thread(target=read, args=(process.stdout,), name='MP4 export progress')
@@ -92,6 +96,7 @@ def _execute(cmd, duration, cancel, progress):
             while process.poll() is None:
                 if cancel.wait(.05):
                     raise InterruptedError('导出已取消')
+                disk_guard.check(dest)
                 value = min(.98, .98 * elapsed / (duration * 1e6))
                 if value > last:
                     progress(value)
@@ -111,6 +116,7 @@ def _execute(cmd, duration, cancel, progress):
             if reader.ident is not None:
                 reader.join()
         _check(cancel)
+        disk_guard.check(dest)
         if process.returncode:
             raise ValueError('视频导出失败 · ' + (' '.join(errors)[:260] or '请检查原片和剩余磁盘空间'))
 
@@ -214,6 +220,7 @@ def write(item, target, size, fps, cancel, progress):
     if not src.is_file() or src.resolve(strict=True) != src or fingerprint(src) != item['stamp']:
         raise ValueError('素材已移动或改变，请刷新后再导出')
     identity = src.stat()
+    disk_guard.check(target, identity.st_size if kind != 'video' else 0)
     progress(0.)
     _check(cancel)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='.s3-') as tmp:
@@ -229,6 +236,7 @@ def write(item, target, size, fps, cancel, progress):
                 not os.path.samestat(identity, src.stat()) or fingerprint(src) != item['stamp']):
             raise ValueError('导出期间原素材发生变化，请刷新后重试')
         _check(cancel)
+        disk_guard.check(target)
         # The last operation never replaces a file created by another window.
         if os.name == 'nt':
             dest.rename(target)

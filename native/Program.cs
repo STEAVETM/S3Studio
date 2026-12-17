@@ -18,9 +18,9 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyProduct("S3 Studio 2")]
 [assembly: AssemblyCompany("S3 Studio contributors")]
 [assembly: AssemblyCopyright("S3 Studio contributors")]
-[assembly: AssemblyVersion("2.0.23.0")]
-[assembly: AssemblyFileVersion("2.0.23.0")]
-[assembly: AssemblyInformationalVersion("2.0.23")]
+[assembly: AssemblyVersion("2.0.24.0")]
+[assembly: AssemblyFileVersion("2.0.24.0")]
+[assembly: AssemblyInformationalVersion("2.0.24")]
 [assembly: TargetFramework(".NETFramework,Version=v4.6.2")]
 
 namespace S3Studio
@@ -40,6 +40,9 @@ namespace S3Studio
                 return;
             }
             Project = Local(Project, ".s3proj");
+            // Existing projects can still open for inspection. Creation and
+            // legacy migration both populate a new project directory.
+            if (Create) DiskSpace.Require(Project);
             if (!Create && !File.Exists(Project))
                 throw new IOException("找不到工程文件，请检查位置或重新选择。");
             if (Legacy != null)
@@ -131,11 +134,13 @@ namespace S3Studio
                         if (name != null)
                             entries.Insert(0, new Recent { Name = name, Path = path,
                                 When = DateTime.Now.ToString("yyyy-MM-dd HH:mm") });
+                        DiskSpace.Require(Filename);
                         Program.Write(Filename, entries.Take(20).ToArray(), true);
                     }
                     finally { guard.ReleaseMutex(); }
                 }
             }
+            catch (DiskSpaceException) { if (name == null) throw; }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -210,7 +215,8 @@ namespace S3Studio
                     if (picker) return Bootstrap.Pick(args[1], args[2]);
                     if (!RuntimePresent())
                         throw new InvalidOperationException("未检测到 Microsoft Edge WebView2 运行时。\n请安装微软 Evergreen WebView2 Runtime 后重新打开软件。");
-                    Directory.CreateDirectory(Home);
+                    // Create application folders only when a guarded write or
+                    // the engine's startup handshake actually needs them.
                     if (!Bootstrap.Ready())
                     {
                         if (smoke) Bootstrap.Prepare(false);

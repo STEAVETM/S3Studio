@@ -2,7 +2,7 @@
 import ctypes, json, os, sys, uuid
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-VERSION = '2.0.23'
+VERSION = '2.0.24'
 WEAPON_PRESETS = ('射击枪','爆破枪','滚筒','笔刷','蓄力狙击枪','泼桶','旋转枪','机动枪','伞','猎鱼弓','刮水刀','中刷','其他')
 RESERVED_WEAPONS = ('武器待确认','待确认','全部武器')
 GAME_MODES = ('塔楼','鱼虎','区域','蛤蜊','占地','祭典','三色')
@@ -39,8 +39,8 @@ def home():
 def preferences():
     media = home()/'Media' if os.environ.get('S3STUDIO2_HOME') else Path.home()/'Videos'/'S3 Studio Media'
     default = dict(workspace=str(Path.home()/'Documents'/'S3 Studio Projects'),
-                   sharedFolder=str(media),sharedIndex=str(home()/'Shared'),autoArchive=True,
-                   gap=5.0,gameGain=.22,musicGain=.8,fade=.35,profile='sample',mask='smart',
+                   sharedFolder=str(media),sharedIndex=str(home()/'Shared'),autoArchive=True,diskReserveGB=8,
+                   gap=5.0,gameGain=.22,musicGain=.8,fade=.35,renderResolution=1080,renderFps=60,mask='smart',
                    enabledModes=list(GAME_MODES),**_weapon_options({}))
     path=home()/'Preferences.json'
     try:
@@ -48,6 +48,8 @@ def preferences():
         saved=json.loads(path.read_text(encoding='utf-8-sig'))
         if not isinstance(saved,dict):return default
         if type(saved.get('autoArchive')) is bool:default['autoArchive']=saved['autoArchive']
+        reserve=saved.get('diskReserveGB')
+        if type(reserve) is int and 0<=reserve<=1024:default['diskReserveGB']=reserve
         for k in ('workspace','sharedFolder','sharedIndex'):
             v=saved.get(k)
             if isinstance(v,str) and Path(v).is_absolute() and len(v)>3 and not v.startswith('\\') and '..' not in Path(v).parts:
@@ -55,7 +57,9 @@ def preferences():
         for k,lo,hi in [('gap',.5,12),('gameGain',0,1),('musicGain',0,1),('fade',0,10)]:
             v=saved.get(k)
             if type(v) in (int,float) and lo<=v<=hi:default[k]=v
-        if saved.get('profile') in ('sample','master'):default['profile']=saved['profile']
+        if saved.get('profile')=='sample':default.update(renderResolution=720,renderFps=30)
+        for field, choices in [('renderResolution',(480,720,1080)),('renderFps',(30,60))]:
+            if type(saved.get(field)) is int and saved[field] in choices:default[field]=saved[field]
         if saved.get('mask') in ('smart','strict','off'):default['mask']=saved['mask']
         default.update(_weapon_options(saved))
         selected=saved.get('enabledModes')

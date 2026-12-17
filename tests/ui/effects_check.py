@@ -14,6 +14,17 @@ from project import Project
 if '--fixture' in sys.argv:
     sys.argv.remove('--fixture')
     assert Path(os.environ['S3STUDIO2_HOME']).resolve().parent.parent==base
+    if os.environ.get('S3_TEST_RENDER')=='1':
+        assert Path.cwd().resolve().parent==base
+        def save_test(kind,suggested):
+            assert kind=='movie' and suggested.suffix=='.mp4'
+            record=Path.cwd()/'suggested.txt'
+            first=not record.exists()
+            record.write_text(str(suggested),encoding='utf8')
+            if first:return ''
+            return str(Path.cwd()/'我的成片.mp4')
+        app.dialog=save_test
+        os.startfile=lambda path: None
     if os.environ.get('S3_TEST_COVER')=='1':
         assert Path.cwd().resolve().parent==base
         app.dialog=lambda kind: (str(Path.cwd()/'封面图.png'),) if kind=='cover' else ()
@@ -81,6 +92,7 @@ with tempfile.TemporaryDirectory(dir=base) as where:
         shutil.copyfile(tmp/'插图.png',tmp/'封面图.png')
     if '--obs' in sys.argv:
         os.environ['APPDATA']=str(tmp/'testhome'/'roaming')
+    if '--prerender' in sys.argv:os.environ['S3_TEST_RENDER']='1'
     server=subprocess.Popen([sys.executable,'-I','-B','-X','utf8',str(Path(__file__).resolve()),str(stage),str(base),'--fixture','--smoke','--project',str(project_path),
         '--ready',str(ready),'--parent',str(os.getpid())],cwd=tmp,creationflags=0x08000000)
     data={}
@@ -97,6 +109,8 @@ with tempfile.TemporaryDirectory(dir=base) as where:
         if '--follow' in sys.argv:check='window_follow.cjs'
         if '--full-extent' in sys.argv:check='full_extent.cjs'
         if '--frames' in sys.argv:check='frame_steps.cjs'
+        if '--gpu' in sys.argv:check='preview_fx.cjs'
+        if '--prerender' in sys.argv:check='preview_window.cjs'
         if '--edition' in sys.argv:check='edition.cjs'
         if '--creative' in sys.argv:check='creative19.cjs'
         if '--accordion' in sys.argv:check='accordion.cjs'

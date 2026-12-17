@@ -1,7 +1,7 @@
 """Isolated, single-worker delivery. The renderer receives a detached timeline snapshot."""
-import datetime, json, threading, uuid
+import datetime, json, threading, uuid, tempfile
 from pathlib import Path
-import catalog, cover, editor, sequence
+import catalog, cover, disk_guard, editor, sequence
 from task_eta import Estimate
 
 def status(db):
@@ -10,12 +10,27 @@ def status(db):
         if not job or job['status']!='running' or db.renderCancel.is_set():return job
         return dict(job,eta=db.renderEta.read())
 
-def start(db,d,agent=False):
+def choose_output(db,d,name,choose):
+    import movie_output
     with db.guard:
         if db.render and db.render['status']=='running':raise ValueError('已有渲染在进行中')
-        profile,mask,timeline=d['profile'],d['mask'],d['timeline']
-        if profile not in ('sample','master') or mask not in ('smart','strict','off') or timeline not in ('rough','fine'):
+    disk_guard.check(db.home/'导出')
+    suggested=movie_output.suggest(db,name,d)
+    selected=choose(suggested)
+    if not selected:return dict(dismissed=True)
+    # The web client cannot supply a destination. Recheck the timeline after
+    # the native modal closes, even if another agent edited it meanwhile.
+    return start(db,d,selection=movie_output.selection(db,selected))
+
+def start(db,d,agent=False,*,selection=None):
+    with db.guard:
+        if db.render and db.render['status']=='running':raise ValueError('已有渲染在进行中')
+        import production
+        profile,mask,timeline=production.output_profile(d),d['mask'],d['timeline']
+        (_,resolution),fps=production.PROFILES[profile][:2]
+        if mask not in ('smart','strict','off') or timeline not in ('rough','fine'):
             raise ValueError('请选择有效的渲染预设和遮挡模式')
+        disk_guard.check(db.home/'导出')
         if timeline=='rough':
             content=editor.guard(db,d['revision'])
             p=sequence.view(db,True,True,content)
@@ -36,15 +51,19 @@ def start(db,d,agent=False):
         ident=uuid.uuid4().hex[:12]
         dest=db.home/'导出'/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+profile+'-'+ident)
         job=dict(id=ident,status='running',progress=0,message='正在检查素材',folder=str(dest),
-                 profile=profile,mask=mask,timeline=timeline,version=p['version'],revision=p['revision'],agent=agent)
+                 profile=profile,resolution=resolution,fps=fps,mask=mask,timeline=timeline,
+                 version=p['version'],revision=p['revision'],agent=agent)
+        if selection:
+            target,_=selection
+            job.update(folder=str(target.parent),target=str(target),archive=str(dest))
         cancel=threading.Event()
         db.render=job;db.renderCancel=cancel
         db.renderEta=Estimate('成片导出')
-        db.renderWorker=threading.Thread(target=_work,args=(db,p,dest,job,cancel,cover_png),daemon=False,name='Video delivery')
+        db.renderWorker=threading.Thread(target=_work,args=(db,p,dest,job,cancel,cover_png,selection),daemon=False,name='Video delivery')
         db.renderWorker.start()
         return status(db)
 
-def _work(db,p,dest,job,cancel,cover_png=None):
+def _work(db,p,dest,job,cancel,cover_png=None,selection=None):
     def update(**changes):
         with db.guard:
             if db.render['id']==job['id']:db.render={**db.render,**changes}
@@ -55,6 +74,8 @@ def _work(db,p,dest,job,cancel,cover_png=None):
             if val>=.975:db.renderEta=Estimate('封装与检查')
             elif val>0:db.renderEta.advance((val-.01)/.96)
             update(progress=max(0,min(.9999,float(val))),message=str(msg))
+    created=False
+    snapshot=dest/'工程快照.json'
     try:
         import production
         checked=set()
@@ -62,17 +83,42 @@ def _work(db,p,dest,job,cancel,cover_png=None):
             if cancel.is_set():raise InterruptedError()
             cache_key=(m['path'],m['stamp'])
             if cache_key not in checked:sequence.check_file(m);checked.add(cache_key)
+        data=dict(schema=1,timeline=job['timeline'],profile=job['profile'],resolution=job['resolution'],
+                  fps=job['fps'],mask=job['mask'],project=p)
+        raw=json.dumps(data,ensure_ascii=False,indent=2).encode('utf8')
+        disk_guard.check(dest,len(raw)+len(cover_png or b''))
         dest.mkdir(parents=True,exist_ok=False)
-        data=dict(schema=1,timeline=job['timeline'],profile=job['profile'],mask=job['mask'],project=p)
-        (dest/'工程快照.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8')
-        out=Path(production.run(p,dest,job['profile'],job['mask'],cancel,progress,cover_png))
-        if not out.is_file() or not out.stat().st_size:raise ValueError('未生成有效的输出文件')
-        report=dest/'效果报告.json'
-        details={'effectReport':json.loads(report.read_text(encoding='utf8'))} if report.is_file() else {}
-        if cover_png:details['cover']=str(dest/'封面.png')
-        update(status='done',progress=1,message='渲染完成',output=str(out),bytes=out.stat().st_size,**details)
+        created=True
+        snapshot.write_bytes(raw)
+        from contextlib import nullcontext
+        if selection:
+            import movie_output
+            movie_output.recheck(db,selection)
+        staging=(tempfile.TemporaryDirectory(dir=selection[0].parent,prefix='.s3-video-',ignore_cleanup_errors=True)
+                 if selection else nullcontext(dest))
+        with staging as folder:
+            stage=Path(folder)
+            out=Path(production.run(p,stage,job['profile'],job['mask'],cancel,progress,cover_png))
+            if not out.is_file() or not out.stat().st_size:raise ValueError('未生成有效的输出文件')
+            size=out.stat().st_size
+            report=stage/'效果报告.json'
+            details={'effectReport':json.loads(report.read_text(encoding='utf8'))} if report.is_file() else {}
+            if selection:
+                out,still=movie_output.publish(db,selection,dest,out,cancel)
+            else:still=dest/'封面.png'
+            if cover_png:details['cover']=str(still)
+            created=False
+            update(status='done',progress=1,message='渲染完成',output=str(out),bytes=size,**details)
     except InterruptedError:update(status='cancelled',message='渲染已取消')
     except Exception as err:update(status='error',message=str(err)[:300] or '渲染失败')
+    finally:
+        if created and not (dest/'成片.mp4').exists():
+            try:
+                if selection:
+                    for side in ('交付.json','效果报告.json'):(dest/side).unlink(missing_ok=True)
+                snapshot.unlink(missing_ok=True)
+                dest.rmdir()
+            except OSError:pass
 
 def cancel(db,ident=None,agent_only=False):
     with db.guard:

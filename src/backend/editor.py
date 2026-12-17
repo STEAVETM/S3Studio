@@ -1,6 +1,7 @@
 """Local timeline revisions, audio assets and unattended editing. All writes are serialized."""
 import os, time, json, datetime, subprocess, uuid, hashlib, math
 from pathlib import Path
+import disk_guard
 import catalog
 from library import FF, fingerprint
 from refine import av, np
@@ -44,6 +45,7 @@ def analyse(path,folder):
         code=p.wait()
     if code or not 4000<=samples<=7200*8000:raise ValueError('请选择 0.5 秒到 2 小时的有效音频')
     peaks=np.concatenate(chunks)
+    disk_guard.check(folder,peaks.size)
     (folder/'peaks.bin').write_bytes(np.rint(peaks*255).clip(0,255).astype('uint8').tobytes())
     env=np.concatenate(onsets)
     env=np.maximum(env-env.mean(),0)
@@ -65,6 +67,7 @@ def receive(db,stream,size,name,expected=None,agent=False):
     ext=Path(name).suffix.lower()
     if ext not in ('.mp3','.wav','.flac','.m4a','.aac','.ogg','.opus') or not 0<size<=512*1024**2:
         raise ValueError('请选择 512 MB 以内的 MP3、WAV、FLAC、M4A、AAC、OGG 或 Opus 文件')
+    disk_guard.check(db.home/'音乐',size)
     uid=uuid.uuid4().hex;folder=db.home/'音乐'/uid;folder.mkdir(parents=True)
     path=folder/('source'+ext)
     try:
@@ -72,6 +75,7 @@ def receive(db,stream,size,name,expected=None,agent=False):
             while size:
                 buf=stream.read(min(size,262144))
                 if not buf:raise ValueError('导入中断')
+                disk_guard.check(folder,len(buf))
                 out.write(buf);size-=len(buf)
         duration,bpm,phase=analyse(path,folder)
         info=dict(id=uid,name=Path(name).name[:140],ext=ext,stamp=fingerprint(path),duration=duration,bpm=bpm,phase=phase)

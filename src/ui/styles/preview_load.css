@@ -1,0 +1,7 @@
+/* Kept out of the lane grid and below the playhead. Ready spans cover the original estimate. */
+#fePressure{position:absolute;inset:calc(var(--fe-ruler) - 2px) 0 auto;height:4px;z-index:3;overflow:hidden;pointer-events:none}
+#fePressure i{position:absolute;inset-block:0;min-width:1px;pointer-events:none}
+#fePressure .feLoad-low{background:#389765}
+#fePressure .feLoad-medium{background:#f2c34e}
+#fePressure .feLoad-high{background:#ef5359;z-index:1}
+#fePressure .feLoad-ready{background:#74ff94;z-index:2}

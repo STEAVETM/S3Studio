@@ -105,9 +105,10 @@
        node.current(cur)
      }
      if(reset)list()
-     const version=cfg.profile+'-'+cfg.mask
+     const version=[cfg.renderResolution,cfg.renderFps,cfg.mask].join('-')
      if(applied!==version&&!$('delivery').open){
-       $('profile').value=cfg.profile
+       $('renderResolution').value=cfg.renderResolution
+       $('renderFps').value=cfg.renderFps
        $('mask').value=cfg.mask
        applied=version
      }

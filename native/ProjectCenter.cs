@@ -303,6 +303,7 @@ namespace S3Studio
                 if (!creating) { page += e.Delta < 0 ? 1 : -1; RefreshRows(); }
             };
             Activated += delegate { if (!creating) RefreshRows(); };
+            Shown += delegate { WarnIfLow(); };
             ResetPage();
         }
 
@@ -356,7 +357,10 @@ namespace S3Studio
 
         void Forget(Recent entry)
         {
-            Recent.Update(entry.Path, null);
+            try { Recent.Update(entry.Path, null); }
+            catch (DiskSpaceException ex) {
+                MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
             RefreshRows();
         }
 
@@ -373,11 +377,20 @@ namespace S3Studio
             RefreshRows();
         }
 
+        void WarnIfLow()
+        {
+            var settings=Settings.Load();
+            DiskSpace.Warn(this, Program.Home, settings.workspace, settings.sharedIndex, settings.sharedFolder);
+        }
+
         void EditPreferences()
         {
             string previous=Settings.Load().workspace;
-            if(Preferences.Edit(this) && (String.IsNullOrWhiteSpace(folder.Text) || folder.Text==previous))
-                folder.Text=Settings.Load().workspace;
+            if(Preferences.Edit(this)){
+                if(String.IsNullOrWhiteSpace(folder.Text) || folder.Text==previous)
+                    folder.Text=Settings.Load().workspace;
+                WarnIfLow();
+            }
         }
 
         void OpenLibrary()
@@ -475,6 +488,9 @@ namespace S3Studio
                 request.Validate();
                 Selection = request;
                 DialogResult = DialogResult.OK;
+            }
+            catch (DiskSpaceException ex) {
+                MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (Exception ex) { error = ex.Message; Invalidate(); }
         }

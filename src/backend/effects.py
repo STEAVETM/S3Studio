@@ -41,8 +41,8 @@ _LIMITER=dict(low=-24,high=0,step=.1,unit='dB',default=-3)
 
 _ITEMS = (
     _item('rife2x','AI 补帧 · 30 → 60 fps','时间',
-          '60 fps 导出时，在同一片段的相邻视频帧之间生成中间帧。仅支持 29.97 或 30 fps 的原速、不透明、恒定帧率视频。实时预览与 30 fps 审阅版保留原帧。',
-          videoOnly=True,sourceRates=[29.97,30],speed=1,outputFps=60,profiles=['master']),
+          '60 fps 导出时，在同一片段的相邻视频帧之间生成中间帧。仅支持 29.97 或 30 fps 的原速、不透明、恒定帧率视频。回放、预渲染与 30 fps 导出保留原帧。',
+          videoOnly=True,sourceRates=[29.97,30],speed=1,outputFps=60,profiles=['480p60','720p60','1080p60']),
     _item('nameMask','自动遮挡昵称','隐私',
           '导出成片与提取定格图片时，按鱿鱼图标和提示框定位，遮住「击倒了」与昵称的整行文字。剪辑预览保留原画。全局严格遮挡优先，停用此效果仍保留全局遮挡设置。',videoOnly=True),
     _adjustable('chromaKey','色度键','抠像','移除绿幕、蓝幕或自定义颜色，透出下层画面。容差决定去除范围，柔边平滑轮廓，去溢色减轻边缘残色。先抠像再调色。',
@@ -81,7 +81,7 @@ _ITEMS = (
     _item('flipV','垂直镜像','变换','垂直翻转，上下互换。'),
     _adjustable('watercolor','水彩风','色彩','柔化纹理、分层晕染色块并勾勒边缘。',low=0,default=80,unit='%',valueName='强度',
                 parameters=[_param('detail','笔触',1,12,5,1,'')]),
-    _adjustable('pencil','铅笔画风','色彩','用明暗反差提取铅笔线稿，保留原图的透明区域。',low=0,default=100,unit='%',valueName='强度',
+    _adjustable('pencil','彩铅画风','色彩','保留原片色彩和透明区域，用彩色铅笔勾勒轮廓、叠加排线与纸纹。笔触越大，描边范围越宽。',low=0,default=100,unit='%',valueName='强度',
                 parameters=[_param('detail','笔触',1,12,5,1,'')]),
     _adjustable('shapeMask','蒙版','抠像','用椭圆或矩形保留局部画面，反选可挖空内部。位置和尺寸按源画面百分比计算。',low=0,default=100,unit='%',valueName='强度',
                 parameters=[_param('shape','形状',0,1,0,1,''),_param('inverse','反选',0,1,0,1,''),

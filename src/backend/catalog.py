@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import json, sqlite3, time, hashlib, math
 from bisect import bisect_right
-import environment
+import environment, disk_guard
 
 def assign(rows,end):
     spans=[]; current=None
@@ -71,6 +71,7 @@ def atomic(db):
 def migrate(db,path):
     old=Path(path).resolve()
     if old==db.home/'library.db' or not old.is_file():raise ValueError('请选择旧版的 data/library.db')
+    disk_guard.check(db.home,old.stat().st_size)
     src=sqlite3.connect(old.as_uri()+'?mode=ro',uri=True)
     try:
         src.execute('pragma trusted_schema=off')

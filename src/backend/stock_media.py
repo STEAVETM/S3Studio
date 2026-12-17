@@ -7,6 +7,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
+import disk_guard
 import environment
 import sequence
 
@@ -121,21 +122,24 @@ def listing():
 
 def manage(action,choose):
     folder=roots()['user']
+    if not folder.is_dir():disk_guard.check(folder)
     folder.mkdir(exist_ok=True,parents=True)
     copied=0
     if action=='open':os.startfile(folder)
     elif action=='copy':
         dest=folder/'我的导入'
+        disk_guard.check(dest)
         dest.mkdir(exist_ok=True)
         if not regular(dest):raise ValueError('请使用普通目录')
         for path in map(Path,choose() or ()):
             if not kind(path):raise ValueError('不支持此文件类型')
             if path.resolve().is_relative_to(folder.resolve()):continue
+            disk_guard.check(dest,path.stat().st_size)
             for i in range(10000):
                 target=dest/(path.name if not i else f'{path.stem} ({i+1}){path.suffix}')
                 try:
                     with path.open('rb') as src,target.open('xb') as out:
-                        try:shutil.copyfileobj(src,out)
+                        try:disk_guard.copy(src,out,dest)
                         except Exception:
                             out.close();target.unlink(missing_ok=True);raise
                 except FileExistsError:continue

@@ -207,6 +207,12 @@ body.fine header>.row:first-child:after{content:"剪辑工作区";margin-left:7p
 #fineRoot #feLabels .feLock.feOn,#fineRoot #feLabels .feMute.feOn{color:#ffd391;background:#4c3b25;border-color:#6c5436}
 #fineRoot #feClock{color:#77b9ff;font:14px/var(--fe-ruler) var(--mono);padding-left:12px}
 #feView{cursor:crosshair;touch-action:none;outline:none;background:#131317}
+#fePreviewRate{color:#a9c2dc;font-variant-numeric:tabular-nums;white-space:nowrap}
+#previewTask{border-bottom:1px solid #3a4048;padding:12px 0}
+#previewTask progress{width:100%;height:6px;display:block;margin:8px 0;accent-color:#70ce9c}
+#previewTask .taskEta{color:#9fe1bf}
+#previewIssue{color:#ffd188;overflow-wrap:anywhere}
+#fineRoot [data-action=prerender]{min-width:65px;font-variant-numeric:tabular-nums}
 #fineRoot.fePanning,#fineRoot.fePanning *{cursor:grabbing!important}
 #feScale{position:relative;overflow:hidden;background:#212126}
 #feScale i,#feScale time{position:absolute;bottom:0;pointer-events:none}

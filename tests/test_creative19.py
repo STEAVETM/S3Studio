@@ -73,6 +73,18 @@ def test(home):
             x=sequence.make(src,effects=[dict(id=name,enabled=True)])
             out=render(src,x)[0]
             assert np.any(base!=out),name
+            if name=='pencil':
+                # A full-strength pencil drawing must remain coloured.
+                assert (np.ptp(out,axis=2)>50).mean()>.25
+                assert np.array_equal(render(src,x)[0],out)
+                rgba=np.zeros((32,64,4),dtype=np.uint8)
+                rgba[:,:32]=[103,20,42,128]
+                paint=rv._illustrate(rgba,'pencil',100,5,1)
+                assert np.array_equal(paint[:,:,3],rgba[:,:,3])
+                assert not paint[:,32:].any()
+                assert np.all(paint[:,:24,0]>paint[:,:24,1]+40)
+                assert paint[:,:20,0].std()>2
+                assert np.array_equal(rv._illustrate(rgba,'pencil',0,5,1),rgba)
             if name.startswith('flip'):assert np.array_equal(out,np.flip(base,axis=1 if name=='flipH' else 0))
             if name=='shapeMask':
                 assert not out[5,5].any() and out[45,80].any()

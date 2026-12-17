@@ -3,26 +3,74 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace S3Studio
 {
+    internal sealed class DiskSpaceException : IOException
+    {
+        public DiskSpaceException(string message) : base(message) { }
+    }
+
+    internal static class DiskSpace
+    {
+        const ulong GB = 1UL << 30;
+
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern bool GetDiskFreeSpaceEx(string directory, out ulong available, IntPtr total, IntPtr free);
+
+        // Ask Windows about the target folder, including mounted volumes and junctions.
+        // Do not create the path just to measure available space.
+        public static void Require(string path)
+        {
+            int reserve = Settings.ReadReserve();
+            if (reserve == 0) return;
+            string folder = Path.GetFullPath(path);
+            while (folder != null && !Directory.Exists(folder)) folder = Path.GetDirectoryName(folder);
+            ulong available;
+            if (folder == null || !GetDiskFreeSpaceEx(folder, out available, IntPtr.Zero, IntPtr.Zero))
+                throw new DiskSpaceException("无法读取目标磁盘的可用空间，请检查保存位置。\n" + path);
+            Check(folder, available, reserve);
+        }
+
+        internal static void Check(string folder, ulong available, int reserve)
+        {
+            if (available < (ulong)reserve * GB)
+                throw new DiskSpaceException(String.Format(
+                    "磁盘空间不足。当前可用 {0:0.##} GB，低于 {1} GB 红线，已暂停向该磁盘写入新内容。\n{2}\n\n" +
+                    "请释放磁盘空间，或在「首选项 → 存储位置」调整磁盘空间红线。",
+                    Math.Floor((double)available / GB * 100) / 100, reserve, folder));
+        }
+
+        public static void Warn(Form owner, params string[] paths)
+        {
+            try { foreach (var path in paths) Require(path); }
+            catch (DiskSpaceException ex) {
+                MessageBox.Show(owner, ex.Message, Program.Product, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+    }
+
     internal sealed class Settings
     {
         public string workspace {get;set;}
         public string sharedFolder {get;set;}
         public string sharedIndex {get;set;}
         public bool autoArchive {get;set;}
+        public int diskReserveGB {get;set;}
         // Null also represents installations from before the first-launch choice.
         public bool? autoCheckUpdates {get;set;}
         public decimal gap {get;set;}
         public decimal musicGain {get;set;}
         public decimal gameGain {get;set;}
         public decimal fade {get;set;}
-        public string profile {get;set;}
+        public int renderResolution {get;set;}
+        public int renderFps {get;set;}
         public string mask {get;set;}
         public string[] customWeapons {get;set;}
         public string[] enabledWeapons {get;set;}
@@ -46,8 +94,9 @@ namespace S3Studio
                 ? Path.Combine(user,"Videos","S3 Studio Media") : Path.Combine(Program.Home,"Media");
             sharedIndex=Path.Combine(Program.Home,"Shared");
             autoArchive=true;
+            diskReserveGB=8;
             gap=5; musicGain=0.80m; gameGain=0.22m; fade=0.35m;
-            profile="sample"; mask="smart";
+            renderResolution=1080; renderFps=60; mask="smart";
             customWeapons=new string[0]; enabledWeapons=Presets.ToArray();
             enabledModes=GameModes.ToArray();
         }
@@ -60,11 +109,35 @@ namespace S3Studio
             using (var f=File.OpenRead(FileName))
                 return Convert.ToBase64String(h.ComputeHash(f));
         }
+        static int Reserve(Dictionary<string,object> data)
+        {
+            object value;
+            return data.TryGetValue("diskReserveGB",out value) && value is int &&
+                   (int)value>=0 && (int)value<=1024 ? (int)value : 8;
+        }
+        public static int ReadReserve()
+        {
+            try { return File.Exists(FileName) ? Reserve(Program.Read<Dictionary<string,object>>(FileName)) : 8; }
+            catch { return 8; }
+        }
         public static Settings Load()
         {
+            int reserve=8;
             try {
                 if (!File.Exists(FileName)) return new Settings();
-                var saved=Program.Read<Settings>(FileName);
+                var data=Program.Read<Dictionary<string,object>>(FileName);
+                reserve=Reserve(data);
+                data["diskReserveGB"]=reserve;
+                // Keep existing export choices once when reading pre-split preferences.
+                object legacy;
+                bool small=data.TryGetValue("profile",out legacy) && Equals(legacy,"sample");
+                data.Remove("profile");
+                object choice;
+                if(!data.TryGetValue("renderResolution",out choice) || !(choice is int) || !new[]{480,720,1080}.Contains((int)choice))
+                    data["renderResolution"]=small?720:1080;
+                if(!data.TryGetValue("renderFps",out choice) || !(choice is int) || ((int)choice!=30 && (int)choice!=60))
+                    data["renderFps"]=small?30:60;
+                var saved=new JavaScriptSerializer().ConvertToType<Settings>(data);
                 saved.customWeapons=(saved.customWeapons??new string[0]).Where(ValidLabel)
                     .Except(Presets).Take(64).ToArray();
                 saved.enabledWeapons=Presets.Concat(saved.customWeapons)
@@ -72,7 +145,7 @@ namespace S3Studio
                 saved.enabledModes=GameModes.Intersect(saved.enabledModes??GameModes).ToArray();
                 saved.Validate();
                 return saved;
-            } catch { return new Settings(); }
+            } catch { return new Settings {diskReserveGB=reserve}; }
         }
         public static string Version()
         {
@@ -93,8 +166,10 @@ namespace S3Studio
             workspace=Location(workspace);
             sharedFolder=Location(sharedFolder);
             sharedIndex=Location(sharedIndex);
-            if (gap<.5m || gap>12 || gameGain<0 || gameGain>1 || musicGain<0 || musicGain>1 ||
-                fade<0 || fade>10 || (profile!="master" && profile!="sample") ||
+            if (diskReserveGB<0 || diskReserveGB>1024 ||
+                gap<.5m || gap>12 || gameGain<0 || gameGain>1 || musicGain<0 || musicGain>1 ||
+                fade<0 || fade>10 || !new[]{480,720,1080}.Contains(renderResolution) ||
+                (renderFps!=30 && renderFps!=60) ||
                 (mask!="strict" && mask!="smart" && mask!="off"))
                 throw new IOException("参数超出可用范围。");
         }
@@ -119,6 +194,9 @@ namespace S3Studio
                 } catch (AbandonedMutexException) { }
                 try {
                     if (expected!=Hash()) throw new IOException("首选项已在另一个窗口更新。请取消并重新打开。");
+                    // The user must always be able to lower or disable the reserve.
+                    var settings=value as Settings;
+                    if (settings==null || settings.diskReserveGB==ReadReserve()) DiskSpace.Require(FileName);
                     Program.Write(FileName,value,true);
                 } finally { mutex.ReleaseMutex(); }
             }
@@ -166,8 +244,8 @@ namespace S3Studio
         readonly CheckedListBox custom;
         readonly TextBox work, media, index;
         readonly CheckBox archive, autoUpdates;
-        readonly NumericUpDown gap, game, music, fade;
-        readonly ComboBox profile, mask;
+        readonly NumericUpDown gap, game, music, fade, reserve;
+        readonly ComboBox resolution, fps, mask;
         string error="";
         bool second, weaponPage, gamePage;
         public Preferences()
@@ -192,18 +270,21 @@ namespace S3Studio
                 AccessibleDescription="启动时在后台检查，每 24 小时最多成功检查一次，不自动下载。"},
                 null,"自动检查更新",31,306,147);
             Tab("检查更新","update",378,()=>UpdateDialog.Check(this,scale));
-            work=Folder(122,"新工程保存位置");
-            media=Folder(226,"素材库默认目录");
+            work=Folder(118,"新工程保存位置");
+            media=Folder(193,"素材库默认目录");
             archive=Field(new CheckBox{Text="自动归档分析用的原录像",UseVisualStyleBackColor=false},
-                storage,"自动归档分析用的原录像",220,270,212);
+                storage,"自动归档分析用的原录像",220,236,212);
             archive.BackColor=Art.Canvas;
-            index=Folder(340,"素材库索引与标签");
+            index=Folder(299,"素材库索引与标签");
+            reserve=Number(372,0,1024,1,0,"磁盘空间红线（GB）",storage);
+            reserve.AccessibleDescription="可用空间低于红线时警告并停止写入新内容。设为 0 关闭。";
             gap=Number(106,0.5m,12,0.5m,1,"默认连杀最大间隔（秒）");
-            music=Number(155,0,100,1,0,"音乐音量（%）");
-            game=Number(204,0,100,1,0,"游戏原声音量（%）");
-            fade=Number(253,0,10,.05m,2,"首尾淡化（秒）");
-            profile=Choice(318,new[]{"审阅版   720p / 30 fps","发布版   1080p / 60 fps"},"导出规格");
-            mask=Choice(367,new[]{"智能遮挡","严格遮挡","关闭遮挡"},"敌方名字");
+            music=Number(149,0,100,1,0,"音乐音量（%）");
+            game=Number(192,0,100,1,0,"游戏原声音量（%）");
+            fade=Number(235,0,10,.05m,2,"首尾淡化（秒）");
+            resolution=Choice(289,new[]{"480p","720p","1080p"},"默认导出分辨率");
+            fps=Choice(332,new[]{"30 fps","60 fps"},"默认导出帧率");
+            mask=Choice(375,new[]{"智能遮挡","严格遮挡","关闭遮挡"},"敌方名字");
             for(int i=0;i<Settings.Presets.Length;i++){
                 string name=Settings.Presets[i];
                 var box=Field(new CheckBox{Text=name,UseVisualStyleBackColor=false},weapons,
@@ -285,10 +366,11 @@ namespace S3Studio
             }));
             return input;
         }
-        NumericUpDown Number(int y,decimal min,decimal max,decimal inc,int decimals,string label)
+        NumericUpDown Number(int y,decimal min,decimal max,decimal inc,int decimals,string label,List<Control> group=null)
         {
+            if(group==null)group=edit;
             var input=Field(new NumericUpDown{Minimum=min,Maximum=max,Increment=inc,DecimalPlaces=decimals,
-                BorderStyle=BorderStyle.None,TextAlign=HorizontalAlignment.Center},edit,label,695,y+8,68);
+                BorderStyle=BorderStyle.None,TextAlign=HorizontalAlignment.Center},group,label,695,y+8,68);
             // Leave the native edit and validation intact. The outer buttons
             // replace the compact Win32 spinner with two larger click targets.
             var editor=input.Controls.OfType<TextBox>().First();
@@ -299,7 +381,7 @@ namespace S3Studio
             var more=ButtonAt("",776,y-1,40,40,input.UpButton);
             less.Glyph="minus"; more.Glyph="add";
             less.AccessibleName="减小"+label; more.AccessibleName="增加"+label;
-            edit.Add(less); edit.Add(more);
+            group.Add(less); group.Add(more);
             EventHandler state=delegate { less.Enabled=input.Value>input.Minimum; more.Enabled=input.Value<input.Maximum; };
             input.ValueChanged+=state;
             state(input,EventArgs.Empty);
@@ -372,9 +454,11 @@ namespace S3Studio
         {
             work.Text=p.workspace; media.Text=p.sharedFolder; index.Text=p.sharedIndex;
             archive.Checked=p.autoArchive;
+            reserve.Value=p.diskReserveGB;
             autoUpdates.Checked=p.autoCheckUpdates==true;
             gap.Value=p.gap; music.Value=p.musicGain*100; game.Value=p.gameGain*100; fade.Value=p.fade;
-            profile.SelectedIndex=p.profile=="master"?1:0;
+            resolution.SelectedIndex=Array.IndexOf(new[]{480,720,1080},p.renderResolution);
+            fps.SelectedIndex=p.renderFps==60?1:0;
             mask.SelectedIndex=p.mask=="strict"?1:p.mask=="off"?2:0;
             foreach(var b in presets)b.Checked=p.enabledWeapons.Contains(b.Text);
             foreach(var b in modeBoxes)b.Checked=p.enabledModes.Contains(b.Text);
@@ -386,16 +470,21 @@ namespace S3Studio
         void Commit()
         {
             try {
+                if(reserve.Value!=Decimal.Truncate(reserve.Value))
+                    throw new IOException("磁盘空间红线须为 0 至 1024 之间的整数。");
                 var p=new Settings {workspace=work.Text,sharedFolder=media.Text,sharedIndex=index.Text,autoArchive=archive.Checked,
-                    autoCheckUpdates=autoUpdates.Checked,
+                    autoCheckUpdates=autoUpdates.Checked,diskReserveGB=(int)reserve.Value,
                     customWeapons=custom.Items.Cast<string>().ToArray(),
                     enabledModes=modeBoxes.Where(b=>b.Checked).Select(b=>b.Text).ToArray(),
                     enabledWeapons=presets.Where(b=>b.Checked).Select(b=>b.Text)
                         .Concat(custom.CheckedItems.Cast<string>()).ToArray(),
                     gap=gap.Value,gameGain=game.Value/100,musicGain=music.Value/100,fade=fade.Value,
-                    mask=new[]{"smart","strict","off"}[mask.SelectedIndex],profile=profile.SelectedIndex==1?"master":"sample"};
+                    mask=new[]{"smart","strict","off"}[mask.SelectedIndex],
+                    renderResolution=new[]{480,720,1080}[resolution.SelectedIndex],renderFps=fps.SelectedIndex==1?60:30};
                 p.Save(version);
                 DialogResult=DialogResult.OK;
+            }catch(DiskSpaceException e){
+                MessageBox.Show(this,e.Message,Program.Product,MessageBoxButtons.OK,MessageBoxIcon.Warning);
             }catch(Exception e){error=e.Message;Invalidate();}
         }
         protected override void OnPaint(PaintEventArgs e)
@@ -426,25 +515,28 @@ namespace S3Studio
                 Art.Box(g,545,171,271,191,7,Art.Panel,Art.Border);
                 Art.Label(g,"新标签自动勾选",545,373,149,38,12,Art.Subtle);
             }else if(second){
-                var labels=new[]{"默认连杀最大间隔（秒）","音乐音量（%）","游戏原声音量（%）","首尾淡化（秒）","默认导出规格","敌方名字"};
-                var rows=new[]{106,155,204,253,318,367};
-                var inputs=new Control[]{gap,music,game,fade,profile,mask};
+                var labels=new[]{"默认连杀最大间隔（秒）","音乐音量（%）","游戏原声音量（%）","首尾淡化（秒）","默认导出分辨率","默认导出帧率","敌方名字"};
+                var rows=new[]{106,149,192,235,289,332,375};
+                var inputs=new Control[]{gap,music,game,fade,resolution,fps,mask};
                 for(int i=0;i<rows.Length;i++){
                     Art.Label(g,labels[i],220,rows[i],290,38,14,Art.Text);
                     Art.Field(g,i<4?687:523,rows[i],i<4?84:293,38,inputs[i]);
                 }
-                using(var line=new Pen(Art.Border,1/scale))g.DrawLine(line,220,304,816,304);
+                using(var line=new Pen(Art.Border,1/scale))g.DrawLine(line,220,281,816,281);
             }else{
                 var labels=new[]{"新工程保存位置","素材库默认目录","素材库索引与标签"};
                 var inputs=new[]{work,media,index};
-                var tips=new[]{"工程中心和新生成的后台配置会使用此位置。","","更换位置将切换索引。原索引不会移动，切回原位置可继续使用。"};
+                var rows=new[]{118,193,299};
                 for(int i=0;i<3;i++){
-                    int y=i==2?340:122+104*i;
+                    int y=rows[i];
                     Art.Label(g,labels[i],220,y-27,590,23,14,Art.Text,true);
                     Art.Field(g,220,y,498,40,inputs[i]);
-                    if(i==1)Art.Label(g,"开启时复制到此目录，关闭时只引用原文件。",432,270,384,32,12,Art.Subtle);
-                    else Art.Label(g,tips[i],220,y+43,598,26,12,Art.Subtle);
                 }
+                Art.Label(g,"开启时复制到此目录，关闭时只引用原文件。",432,236,384,32,12,Art.Subtle);
+                Art.Label(g,"更换位置将切换索引。原索引不会移动，切回原位置可继续使用。",220,341,598,21,12,Art.Subtle);
+                Art.Label(g,"磁盘空间红线（GB）",220,368,412,23,14,Art.Text,true);
+                Art.Label(g,"可用空间低于红线时警告并停止写入新内容。设为 0 关闭。",220,392,412,22,12,Art.Subtle);
+                Art.Field(g,687,372,84,38,reserve);
             }
             if(error.Length>0)Art.Label(g,error,219,443,367,41,12,Color.FromArgb(255,193,120));
         }

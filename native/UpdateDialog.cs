@@ -71,10 +71,12 @@ namespace S3Studio
                 if (notified) return;
                 if (startup == null)
                 {
+                    DiskSpace.Require(Program.Home);
                     bool enabled = EnabledAtLaunch(owner);
                     startup = Task.Run(async () => {
                         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
-                            return await UpdateFeed.CheckStartupAsync(enabled, Program.Home, Current, timeout.Token);
+                            return await UpdateFeed.CheckStartupAsync(enabled, Program.Home, Current, timeout.Token,
+                                beforeWrite: () => DiskSpace.Require(Program.Home));
                     });
                 }
                 var feed = await startup;

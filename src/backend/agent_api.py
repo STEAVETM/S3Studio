@@ -1,6 +1,7 @@
 """One tool catalogue and one editorial implementation shared by the two MCP transports."""
 import base64, json, os, time
 from pathlib import Path
+import disk_guard
 import toolkit as tk
 import delivery
 
@@ -99,6 +100,7 @@ def invoke(session,name,a,window=None):
                 raise ValueError('请在目标窗口授权访问素材库')
             def target():
                 path=constrained(db.home/'导出',[db.home])
+                if not path.is_dir():disk_guard.check(path)
                 path.mkdir(exist_ok=True)
                 return path
             return library_export.action(db,dict(a,action=EXPORT_TOOLS[name]),target,owner='desktop')

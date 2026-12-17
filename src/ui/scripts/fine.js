@@ -115,10 +115,11 @@ function layout(){
  '<button type="button" class="feBtn feText" id="feCover" data-action="cover" aria-haspopup="dialog" title="编辑视频封面"><img alt="" hidden><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55"><rect x="2" y="3" width="16" height="14" rx="2"/><circle cx="7" cy="8" r="1.35"/><path d="m3 15 4-4 3 3 3-5 5 6"/></svg><span>封面编辑</span></button>'+
  btn('transform','直接在画面上拖动位置或缩放','move')+btn('solo','切换单 / 双监视器','','单屏','feText')+btn('pgmExpand','最大化节目监视器  `','full')+'</div>'+
  '<div id="feProgramScreen" class="feScreen"><div id="feOutput"><div id="feMainLayer"></div><div id="feOverlayLayer"></div><img id="feWarmPoster" hidden alt=""><div id="feBox" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b title="旋转 · Shift 吸附 15°" data-rotate></b></div></div><div class="feEmpty" id="feProgramHint"></div><span id="feMediaError" hidden></span></div>'+
- '<div class="feRow feSourceTimes"><input class="feTime" aria-label="成片时间码" title="成片时间码 HH:MM:SS:FF · 60 帧网格，支持直接输入秒数" id="feTC">'+gap+'<small id="fePlayback"></small>'+gap+'<time id="feEnd"></time></div>'+
+ '<div class="feRow feSourceTimes"><input class="feTime" aria-label="成片时间码" title="成片时间码 HH:MM:SS:FF · 60 帧网格，支持直接输入秒数" id="feTC">'+gap+'<small id="fePlayback"></small><small id="fePreviewRate" title="节目监视器的目标刷新率，导出帧率不变"></small>'+gap+'<time id="feEnd"></time></div>'+
  '<div id="feProgramRail" class="feRail"><i></i><b></b></div>'+
  '<div class="feRow feTransport">'+btn('loop','循环播放选中片段（无选择时为整条序列）','loop')+gap+
  btn('back','上一个剪辑点  ↑','back')+btn('prev','上一帧  ←','prev')+btn('play','播放 / 暂停  空格','play')+btn('next','下一帧  →','next')+btn('forward','下一个剪辑点  ↓','forward')+gap+
+ '<select id="fePreviewScale" aria-label="回放分辨率" title="回放与预渲染分辨率 · 不影响成片"><option value="1">完整</option><option value="2" selected>1/2</option><option value="4">1/4</option><option value="8">1/8</option></select>'+
  btn('volume','节目监听','','','feText')+'</div></section>'+
  '<section class="fePanel feEffects" aria-label="效果控件"><div class="feBar"><b>效果控件</b><span class="feName" id="feSelection"></span>'+btn('match','在源监视器中匹配当前帧  F','','匹配帧','feText')+'</div>'+
  '<div id="feInspector"></div></section>'+
@@ -130,11 +131,12 @@ function layout(){
  gap+'<span class="feDim" id="feSummary"></span>'+btn('more','更多片段操作','more')+btn('help','快捷键和时间基准  ?','help')+'</div>'+
  '<div class="feTimeline"><div id="feLabels"></div><div id="feView" tabindex="0" aria-label="序列时间线"><div id="feScale"></div>'+
  tracks.map(t=>'<div class="feLane" data-lane="'+t+'"></div>').join('')+
- '<div id="feTail"></div><div id="feTargetLine" hidden></div><div id="feHead"></div><div id="feGhost" hidden></div></div>'+
+ '<div id="fePressure" aria-hidden="true"></div><div id="feTail"></div><div id="feTargetLine" hidden></div><div id="feHead"></div><div id="feGhost" hidden></div></div>'+
  '<div id="feMeters" title="实际监听峰值 · dBFS"><div class="feRow"><span>L</span><span>R</span></div><div class="fePair"><i><b></b></i><i><b></b></i></div>'+
  '<div class="feDB">'+[0,-6,-12,-18,-24,-30,-36,-42,-48,-54,-60].map(n=>'<span>'+n+'</span>').join('')+'</div></div></div>'+
  '<div class="feRow feBottom">'+btn('fit','适配整个序列  \\','fit')+btn('zoomOut','缩小时间线  −','minus')+btn('zoomIn','放大时间线  +','plus')+btn('fitClip','适配当前片段','','片段','feText')+
  btn('followWindow','窗口跟随播放','','窗口跟随播放','feText')+
+ btn('prerender','预渲染当前可见范围  Ctrl + Space','','预渲染','feText')+
  '<div id="feNavigator"><span><i></i><i></i></span><b></b></div><time id="feSpan"></time></div></section>'+
  '<div id="feTip" hidden></div><div id="feMenu" hidden></div>'+
  '<dialog id="feDialog"><div class="feRow"><h2></h2>'+gap+btn('dismiss','关闭','close')+'</div><div id="feDialogBody"></div></dialog>'
@@ -157,6 +159,10 @@ paintProgramMute()
 let source=null,srcFrame=0,playing=false,drawFrame=0,rateDir=1,lastTick=0,navFrame=0,binFrame=0
 let previewClip=null,volumeMix=null,peakAbort=null,editing=false
 const enabled=()=>mode==='fine'&&!root.hidden
+const preview=S3Preview.create({api,key,stamp,toast,button:ctrl('prerender'),
+ get:()=>({start,span,cursor,playing,seconds:project?.seconds||0,
+  ok:enabled()&&!!project&&!busy&&!editing&&!drag&&!conflict&&!stale&&!previewClip})})
+let cachedPreview=false
 const chosen=()=>clips.get(primary)
 const locked=t=>project.locked.includes(t)||(['A1','V1'].includes(t)&&project.locked.some(l=>l==='V1'||l==='A1'))
 const writable=c=>c&&!locked(c.track)
@@ -185,6 +191,7 @@ function updateTools(){
  ctrl('import').disabled=busy
  ctrl('cover').disabled=busy||!p
  ctrl('history').disabled=!p||busy
+ ctrl('prerender').disabled=!p?.seconds||busy
  ctrl('sync').disabled=!p||busy
  ctrl('transform').disabled=!ok||!visualTrack(c.track)
  ctrl('fitClip').disabled=!c
@@ -239,12 +246,14 @@ function indexProject(p){
  project=p;assets=new Map(p.assets.map(a=>[a.id,a]));clips=new Map(p.clips.map(c=>[c.id,c]))
  updateMissing()
  S3Visual.prepare(p.clips,redrawMedia)
+ S3PreviewFX.prepare(p.clips)
  rows={S1:[],V1:[],V2:[],V3:[],V4:[],V5:[],A2:[],A3:[]}
  for(const c of p.clips)rows[c.track].push(c)
  for(const list of Object.values(rows))list.sort((a,b)=>a.at-b.at)
  rows.A1=rows.V1
  // Older snapshots can carry a duration computed from V1 alone.
  p.seconds=p.clips.reduce((last,c)=>Math.max(last,end(c)),0)
+ preview.update(p)
 }
 function accept(p,action,options){
  if(Number.isFinite(p.mediaRevision))mediaRevision=p.mediaRevision
@@ -818,12 +827,13 @@ function filterCSS(c){
 }
 
 class FrameEffects{
- constructor(wrap){
+ constructor(wrap,live){
+  this.live=live
   this.output=document.createElement('canvas')
   this.output.className='feFxFrame'
   this.scratch=document.createElement('canvas')
-  this.ctx=this.output.getContext('2d',{willReadFrequently:true})
-  this.temp=this.scratch.getContext('2d',{willReadFrequently:true})
+  this.ctx=this.output.getContext('2d',{willReadFrequently:!live})
+  this.temp=this.scratch.getContext('2d',{willReadFrequently:!live})
   this.stamp=''
   wrap.append(this.output)
  }
@@ -834,14 +844,13 @@ class FrameEffects{
  draw(el,c,play,deck,edge){
   const iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight
   if(!iw||!ih||el.tagName==='VIDEO'&&(el.readyState<2||el.seeking))return
-  const target=play?640:plugins(c).some(f=>f.enabled&&S3Visual.notices[f.id])?1920:960
+  const target=play?preview.width():plugins(c).some(f=>f.enabled&&S3Visual.notices[f.id])?1920:960
   const fit=Math.min(target/iw,target*9/16/ih)
   const w=Math.max(1,Math.round(iw*fit)),h=Math.max(1,Math.round(ih*fit))
   const scale=Math.min(w/1920,h/1080),ctx=this.ctx,tmp=this.temp
-  // Hidden video elements may report the same totalVideoFrames for many
-  // successive frames. Drive sampled playback from the source clock.
-  let frame=deck.image?'still':play&&!el.paused?
-   'play:'+Math.floor(el.currentTime*deck.frameRate+1e-6):'seek:'+el.currentTime
+  // A media clock boundary can arrive before the actual decoded frame.
+  // Never cache the old image under the new frame's time.
+  let frame=deck.image?'still':play&&!el.paused?deck.playbackStamp():'seek:'+el.currentTime
   // A gain ramp or transform may change on every animation tick. Neither
   // invalidates the decoded pixels or the effect canvas.
   if(c!==deck.clip)frame+='|'+gradeCSS(c)+'|'+JSON.stringify(plugins(c).filter(f=>f.enabled&&(toneFilters[f.id]||S3Visual.sampled.has(f.id))))
@@ -853,7 +862,8 @@ class FrameEffects{
   const keyer=plugin(c,'chromaKey'),grade=gradeCSS(c)||'none'
   ctx.filter=keyer?.enabled?'none':grade;ctx.drawImage(el,0,0,w,h);ctx.filter='none'
   if(keyer?.enabled){
-   S3Visual.apply(ctx,tmp,w,h,keyer,strength(keyer),redrawMedia,0)
+   if(!this.live||!S3PreviewFX.apply(ctx,tmp,w,h,keyer,strength(keyer)))
+    S3Visual.apply(ctx,tmp,w,h,keyer,strength(keyer),redrawMedia,0)
    if(grade!=='none'){
     S3Visual.fit(tmp,w,h);tmp.globalCompositeOperation='copy';tmp.filter='none'
     tmp.drawImage(this.output,0,0);ctx.filter=grade;ctx.drawImage(tmp.canvas,0,0);ctx.filter='none'
@@ -864,6 +874,7 @@ class FrameEffects{
    if(!fx.enabled)continue
    const {id}=fx,value=strength(fx)
    if(id==='chromaKey')continue
+   if(this.live&&S3PreviewFX.apply(ctx,tmp,w,h,fx,value,id==='impact'?S3Visual.rays():null))continue
    if(id==='vignette'){
     ctx.save();ctx.globalCompositeOperation='source-atop'
     ctx.setTransform(w/2,0,0,h/2,w/2,h/2)
@@ -991,7 +1002,25 @@ class Deck{
   if(!this.clip||!this.el?.hasAttribute('src'))return
   this.failed=true;checkMedia(true);redrawMedia()
  }
+ playbackStamp(){
+  const m=this.media
+  if(!this.frameRequest&&m.requestVideoFrameCallback){
+   this.frameRequest=m.requestVideoFrameCallback((now,meta)=>{
+    this.frameRequest=0;this.frameTime=meta.mediaTime;this.frameAt=now
+   })
+  }
+  // Hidden decoders may throttle or stop callbacks. Fall back to the
+  // source clock if callbacks are absent, stale or from before a seek.
+  if(this.frameAt&&performance.now()-this.frameAt<60&&Math.abs(m.currentTime-this.frameTime)<.08)
+   return 'pts:'+this.frameTime
+  return 'play:'+Math.floor(m.currentTime*this.frameRate+1e-6)
+ }
+ resetFrame(){
+  if(this.frameRequest)this.media.cancelVideoFrameCallback(this.frameRequest)
+  this.frameRequest=this.frameAt=0
+ }
  hide(){
+  this.resetFrame()
   if(!this.media.paused)this.media.pause()
   this.direct=null
   if(this.wrap&&this.wrap.style.visibility!=='hidden'){
@@ -1022,10 +1051,12 @@ class Deck{
   this.direct=null
  }
  clear(keepFrame=false){
+  this.resetFrame()
   if(keepFrame)this.hold()
   else{
    this.hide()
    if(this.fx){this.fx.release();this.fx=null}
+   if(this.idleFx){this.idleFx.release();this.idleFx=null}
    if(this.still){this.still.width=0;this.still.remove();this.still=null}
   }
   this.imageRequest=null
@@ -1040,7 +1071,7 @@ class Deck{
   if(Math.abs(m.currentTime-target)>(force ? .0005 : this.tolerance)&&this.lastSeek!==target){
    this.hold()
    this.audioPath?.voice?.port.postMessage('reset')
-   this.lastSeek=target;m.currentTime=target
+   this.resetFrame();this.lastSeek=target;m.currentTime=target
   }
  }
  prepare(c,t,play){
@@ -1085,7 +1116,7 @@ class Deck{
  show(t,play,cross=1,alpha=1,clipPath='none',front=false,blend=false,offset=0){
   if(this.failed){this.hide();return}
   const c=curves.evaluate(this.clip,relative(this.clip,t)),el=this.el,m=this.media
-  if(this.visual){
+  if(this.visual&&!cachedPreview){
    if(this.still?.isConnected)this.still.remove()
    this.direct=null
    this.wrap.style.visibility=this.failed||project.muted.includes(c.track)?'hidden':'visible'
@@ -1096,17 +1127,27 @@ class Deck{
    this.wrap.style.mixBlendMode=blend?'plus-lighter':'normal'
    this.wrap.style.zIndex=this.track==='V1'?(front?'2':'1'):this.track==='S1'?'6':this.track.slice(1)
    const edge=this.track!=='V1'&&edgeAt(c,t)
-   const sampled=edge||plugins(c).some(needsCanvas)
+   const sampled=edge||plugins(c).some(needsCanvas)||play&&(el.videoWidth||el.naturalWidth)>preview.width()
    const crop=curves.cropPath(c,el.videoWidth||el.naturalWidth,el.videoHeight||el.naturalHeight)
    if(sampled&&!this.failed){
-    if(!this.fx)this.fx=new FrameEffects(this.wrap)
+    const live=play&&(S3PreviewFX.ready()||!plugins(c).some(S3PreviewFX.needsShader))
+    if(this.fx&&this.fx.live!==live){this.fx.release();this.fx=null}
+    if(!this.fx&&live&&this.idleFx){
+     this.fx=this.idleFx;this.idleFx=null;this.wrap.append(this.fx.output)
+    }
+    if(!this.fx)this.fx=new FrameEffects(this.wrap,live)
     this.fx.draw(el,c,play,this,edge)
     this.fx.output.style.transform=animated(c,t,p)
     this.fx.output.style.clipPath=crop
     el.style.visibility='hidden'
     if(!this.image)el.classList.add('feDecode')
    }else{
-    if(this.fx){this.fx.release();this.fx=null}
+    if(this.fx){
+     // Keep one pair of playback surfaces per deck between short pulses.
+     if(this.fx.live){this.fx.output.remove();this.fx.stamp='';this.idleFx=this.fx}
+     else this.fx.release()
+     this.fx=null
+    }
     el.classList.remove('feDecode')
     el.style.visibility=''
     el.style.transform=animated(c,t,p)
@@ -1151,9 +1192,13 @@ function edgeSurface(w,h){
  return S3Visual.fit(edgeOutput,w,h)
 }
 function transitionView(oldSlot,newSlot,t,r,kind,play){
+ if(cachedPreview){
+  oldSlot.show(t,play,1-r);newSlot.show(t,play,r)
+  return
+ }
  if(S3Visual.paired.has(kind)){
   oldSlot.show(t,play,1-r);newSlot.show(t,play,r)
-  const w=play?640:960,h=play?360:540,out=edgeSurface(w,h)
+  const w=play?preview.width():960,h=w*9/16,out=edgeSurface(w,h)
   const layer=(ctx,slot)=>{
    S3Visual.fit(ctx,w,h)
    ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);drawCutLayer(ctx,slot,t,w,h)
@@ -1212,7 +1257,7 @@ function edgeAt(c,t){
  return null
 }
 function drawEdge(edge,slot,t,play){
- const w=play?640:960,h=play?360:540
+ const w=play?preview.width():960,h=w*9/16
  const out=edgeSurface(w,h)
  if(!cutBase)cutBase=S3Visual.surface()
  const base=S3Visual.fit(cutBase,w,h)
@@ -1239,7 +1284,7 @@ function drawCutLayer(ctx,deck,t,w,h){
  ctx.drawImage(el,-fw/2,-fh/2,fw,fh);ctx.restore()
 }
 function drawCut(c,t,play,needed){
- const w=play?640:960,h=play?360:540
+ const w=play?preview.width():960,h=w*9/16
  if(!cutOutput){
   cutOutput=S3Visual.surface()
   const el=cutOutput.canvas
@@ -1262,6 +1307,7 @@ function renderMedia(t,play){
  volumeMix?.path.update(null,project.masterLimiter)
  const list=rows.V1,i=atIndex(list,t),main=draftOf(currentMain(t,i))
  if(!project.seconds){
+  cachedPreview=preview.show(0,false)
   if(warming)finishWarm()
   presentOverlays([],t,play)
   if(cutOutput)cutOutput.canvas.hidden=true
@@ -1317,6 +1363,7 @@ function renderMedia(t,play){
   return false
  }
  if(warming)finishWarm()
+ cachedPreview=preview.show(t,play&&!maskError&&!previewClip&&!needed.some(p=>p.failed))
  if(cutOutput)cutOutput.canvas.hidden=true
  if(edgeOutput)edgeOutput.canvas.hidden=true
  for(const [p,next] of idle){
@@ -1333,7 +1380,11 @@ function renderMedia(t,play){
   transitionView(other,slot,t,r,main.transition,play)
  }else{
   slot.show(t,play)
-  if(primaryEdge)drawEdge(primaryEdge,slot,t,play)
+  if(primaryEdge&&!cachedPreview){
+   if(play&&primaryEdge.kind==='dissolve'){
+    slot.wrap.style.opacity=String(+slot.wrap.style.opacity*(primaryEdge.incoming?primaryEdge.u:1-primaryEdge.u))
+   }else drawEdge(primaryEdge,slot,t,play)
+  }
   other.hide()
   const next=list[i+1]
   if(next&&(!drag||play))other.prepare(next,next.at,false)
@@ -1341,7 +1392,7 @@ function renderMedia(t,play){
  }
  for(let k=mainCount;k<needed.length;k++)needed[k].show(t,play)
  presentOverlays(needed,t,play)
- if(ready&&cut&&!project.muted.includes('V1'))drawCut(cut,t,play,needed)
+ if(!cachedPreview&&ready&&cut&&!project.muted.includes('V1'))drawCut(cut,t,play,needed)
  const offline=needed.find(p=>p.failed&&assets.get(p.clip.asset)?.offline)
  const error=offline||needed.find(p=>p.failed)
  const notice=by('MediaError')
@@ -1396,6 +1447,7 @@ function renderCursor(immediate=false){
   syncMotion()
  }
  if(!playing){
+  preview.idle()
   settled=false
   if(immediate)renderMedia(atTime(cursor),false)
   else redrawMedia()
@@ -1407,6 +1459,7 @@ function pause(){
  if(drawFrame){cancelAnimationFrame(drawFrame);drawFrame=0}
  const wasPlaying=playing
  playing=false;rateDir=1
+ preview.reset()
  for(const slot of players)slot.media.pause()
  playIcon('play',false);meter(true)
  if(wasPlaying&&project&&enabled()){
@@ -1439,9 +1492,10 @@ function playTick(now){
  if(!playing||!enabled())return
  const [lo,hi,wrap]=segment()
  if(hi<=lo||cursor<lo-epsilon||cursor>hi+epsilon){pause();return}
- if(rateDir===1||now-lastTick>=50){
-  const t=limit(waiting??(cursor+Math.max(0,now-lastTick)/1000*rateDir),lo,hi)
-  lastTick=now
+ const pts=rateDir===1?preview.tick(now):now-lastTick>=50?now:null
+ if(pts!=null){
+  const t=limit(waiting??(cursor+Math.max(0,pts-lastTick)/1000*rateDir),lo,hi)
+  lastTick=pts
   // Stop all decks before requesting the boundary image. In particular,
   // don't briefly start audio from the next shot while its frame buffers.
   if(!wrap&&(rateDir===1?t>=hi:t<=lo)){
@@ -1449,6 +1503,7 @@ function playTick(now){
    if(window.timelineFollow.enabled)followHead(false)
    pause();renderCursor(true);return
   }
+  const before=performance.now()
   const arrived=rateDir===1?renderMedia(atTime(t),true):true
   if(arrived){
    if(rateDir===-1)renderMedia(atTime(t),false)
@@ -1458,6 +1513,7 @@ function playTick(now){
    }
    if(window.timelineFollow.enabled)followHead(false)
    renderCursor();meter()
+   if(rateDir===1)preview.sample(t,now,performance.now()-before,cachedPreview)
   }else{
    waiting=t
    if(!stalledAt)stalledAt=now
@@ -1509,7 +1565,7 @@ const effectNames={chromaKey:'色度键',rife2x:'AI 补帧 · 30 → 60 fps',nam
  impact:'命中光效',titlePop:'动态封面',beatZoom:'节拍推近',flash:'闪光',rgbSplit:'RGB 分离',glow:'柔光',directionBlur:'动感模糊',letterbox:'宽银幕遮幅',
  vocalRemoval:'人声消除',highPass:'低切',lowPass:'高频切除',stereoWidth:'立体声宽度',limiter:'限幅器',
  blur:'高斯模糊',sharpen:'锐化',pixelate:'马赛克',vignette:'暗角',
- watercolor:'水彩风',pencil:'铅笔画风',shapeMask:'蒙版',flipH:'水平镜像',flipV:'垂直镜像',grayscale:'黑白',sepia:'复古',invert:'反相'}
+ watercolor:'水彩风',pencil:'彩铅画风',shapeMask:'蒙版',flipH:'水平镜像',flipV:'垂直镜像',grayscale:'黑白',sepia:'复古',invert:'反相'}
 const effectName=id=>effectInfo(id)?.name||effectNames[id]||id
 // Saved projects can play and open the inspector before the lazy catalogue request.
 const amountSpec={min:1,max:100,default:35,step:1,unit:''}
@@ -1548,7 +1604,7 @@ const strength=(fx,k='value')=>fx[k]??paramSpec(fx.id,k)?.default
 const paramName=(id,k)=>k==='value'?(effectSpec(id)?.valueName??{秒:'时长',Hz:'截止频率',dB:'阈值','%':'宽度'}[effectSpec(id)?.unit]??'强度'):paramSpec(id,k)?.name||k
 const effectLabel=(id,k='value')=>effectName(id)+(id==='stereoWidth'&&k==='value'?'':paramName(id,k))
 const effectAliases={nameMask:'打码 遮名 名字 昵称 隐私 击倒 提示框 鱿鱼 整行',dissolve:'淡入 淡出 渐入 渐出',shake:'抖动 抖屏 震动',
- beatKeys:'踩点 卡点 鼓点 节奏 自动关键帧 组合',
+ beatKeys:'踩点 卡点 鼓点 节奏 自动关键帧 组合',pencil:'铅笔画风 彩色铅笔 彩铅画 排线 纸纹',
  scheduleNotice:'日程更新 弹窗 提示',disconnectNotice:'断线 掉线 连接中断 弹窗 提示',
  connectionErrorNotice:'网络错误 连接失败 弹窗 提示',
  impact:'命中高光 击中 放射',titlePop:'片头 标题',beatZoom:'踩点 卡点 节奏 缩放 BPM',flash:'踩点 卡点 闪白',rgbSplit:'色差 重影',glow:'发光',directionBlur:'运动模糊',letterbox:'上下黑边',
@@ -2482,6 +2538,7 @@ let scaleGrid=null
 function drawScale(){
  scaleGrid=timelineFrames.grid(start,start+span,width)
  by('Scale').innerHTML=timelineFrames.html(scaleGrid)
+ preview.paint()
  by('Head').classList.toggle('feFrameStep',scaleGrid.frames)
 }
 function playheadTime(t){
@@ -3212,6 +3269,8 @@ function syncOptions(){
 }
 function help(){
  const commands=[
+  ['Ctrl + Space','预渲染当前可见时间范围。在「任务」中查看进度或取消。'],
+  ['压力色带','绿为低压力，黄为中压力，红为高压力，亮绿为已预渲染。'],
   ['空格','播放或暂停当前监视器'],['J / K / L','倒放浏览（静音） / 暂停 / 正放'],['← / →','前后 1 帧，按住 Shift 移动 5 帧'],['↑ / ↓','主轨上一个或下一个剪辑点'],
   ['I / O','设置源素材入点或出点'],[', / .','在最近的剪辑点插入 / 追加到主轨末尾'],['F','在源监视器中匹配所选片段'],['V / C / S','选择工具 / 剃刀 / 切换吸附'],
   ['Ctrl + K','在播放头处分割选中片段'],['Q / W','从左侧 / 右侧修剪至播放头'],['Delete','删除所选片段，主轨自动闭合'],
@@ -3362,6 +3421,7 @@ async function editCover(){
 }
 function run(act,e){
  if(act==='followWindow')return
+ if(act==='prerender')return preview.manual()
  const c=chosen(),a=assets.get(source?.id)
  if(act==='importEmpty')act='import'
  if(act==='dismiss')return by('Dialog').close()
@@ -3525,6 +3585,11 @@ document.addEventListener('keydown',e=>{
   transform=false;run('pointer');redrawMedia();return
  }
  if(!project||busy||drag)return
+ if(ctrlKey&&!e.shiftKey&&!e.altKey&&(k===' '||e.code==='Space')){
+  e.preventDefault();e.stopImmediatePropagation()
+  if(!e.repeat)preview.manual()
+  return
+ }
  const actions=ctrlKey?{z:e.shiftKey?'redo':'undo',y:'redo',k:'split',c:'copy',v:e.altKey?'pasteEffects':'paste'}:
   {s:'snap',v:'pointer',c:'razor',f:'match',i:'markA',o:'markZ',q:'trimIn',w:'trimOut',delete:'delete',backspace:'delete',
    arrowup:'back',arrowdown:'forward','\\':'fit','+':'zoomIn','=':'zoomIn','-':'zoomOut','?':'help',',':'insert'}
@@ -3568,6 +3633,8 @@ function close(){
  clearTimeout(warmTimer);warming=false;release(by('WarmPoster'));by('WarmPoster').hidden=true;srcVideo.removeAttribute('poster')
  release(srcVideo);release(srcImage)
  for(const p of players)p.dispose()
+ preview.close();cachedPreview=false
+ S3PreviewFX.release()
  overlayStack?.canvas.remove();overlayStack=null;by('OverlayLayer').classList.remove('feComposited')
  cutOutput?.canvas.remove();edgeOutput?.canvas.remove();cutOutput=cutBase=edgeOutput=null;pairedOld=pairedNew=null;S3Visual.release()
  players=[];volumeMix?.path.clear();volumeMix?.ctx.close().catch(()=>{});volumeMix=null

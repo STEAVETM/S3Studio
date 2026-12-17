@@ -368,6 +368,18 @@ def _shape_mask(image, strength, p):
     return cv2.multiply(image,cv2.merge((alpha,)*4),scale=1/255)
 
 
+@lru_cache(maxsize=1)
+def _pencil_grain():
+    # A fixed paper surface, shared mathematically with both preview paths.
+    # Do not reseed on each frame or the paper will shimmer during playback.
+    y,x=np.indices((256,256),dtype=np.int32)
+    n=((y*256+x)*25173+13849)&65535
+    n=((n^(n>>7))*17431)&65535
+    a=np.abs(((2*x+3*y+(n&3))&15)-8)
+    b=np.abs(((3*x-2*y+((n>>2)&3))&31)-16)
+    return np.uint8(128+((n>>8)-128)//5+(4-a)*4+(8-b))
+
+
 def _illustrate(image, style, strength, detail, scale):
     # Match the preview's separable wash and luminance colour-dodge. Blurring
     # premultiplied samples avoids dark fringes next to transparent pixels.
@@ -381,8 +393,16 @@ def _illustrate(image, style, strength, detail, scale):
     wash=cv2.cvtColor(soft,cv2.COLOR_RGB2GRAY)
     if style=='pencil':
         paper=cv2.divide(cv2.add(gray,4),cv2.add(wash,4),scale=255)
-        lead=cv2.addWeighted(paper,.88,gray,.12,0)
-        paint=cv2.cvtColor(lead,cv2.COLOR_GRAY2RGB)
+        # Coloured pigment and local line work. The grooves of the paper
+        # break up dark strokes more strongly than unshaded highlights.
+        h,w=gray.shape
+        texture=cv2.repeat(_pencil_grain(),(h+255)//256,(w+255)//256)[:h,:w]
+        tone=cv2.addWeighted(paper,.52,gray,-.20,42-.52*255,dtype=cv2.CV_16S)
+        grain=cv2.subtract(texture,128,dtype=cv2.CV_16S)
+        grain=cv2.multiply(grain,cv2.bitwise_not(gray),scale=1/255,dtype=cv2.CV_16S)
+        shade=cv2.add(tone,grain)
+        pigment=cv2.addWeighted(image,.8,soft,.2,0)
+        paint=cv2.addWeighted(pigment,1.03,cv2.merge([shade]*3),1,0,dtype=cv2.CV_8U)
     else:
         smooth=cv2.addWeighted(soft,.68,image,.32,0)
         levels=np.arange(256,dtype=np.float32)

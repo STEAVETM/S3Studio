@@ -1,6 +1,40 @@
 from library import *
-import csv, datetime
+import csv, datetime, disk_guard, re, tempfile
 from xml.etree import ElementTree as ET
+def latest_folder(db, movies_only=False):
+    """Find completed results across restarts, without accepting paths from the UI."""
+    root = db.home / '导出'
+    if not root.is_dir():
+        disk_guard.check(root)
+        root.mkdir(exist_ok=True)
+    if root.resolve() != root:
+        raise ValueError('导出目录已重定向，请检查工程位置')
+    import movie_output
+    timestamp, folder = movie_output.recent(db, require_file=True)
+    latest, result = (timestamp, ''), folder or root
+    for p in root.iterdir():
+        # Old sample/master and new resolution-based names share this prefix.
+        if not re.fullmatch(r'\d{8}-\d{6}-.+', p.name):
+            continue
+        try:
+            if not p.is_dir() or p.resolve(strict=True) != p:
+                continue
+            output = p/'成片.mp4'
+            if not output.is_file():
+                if movies_only or not (p/'选段.csv').is_file():
+                    continue
+                output = p/'标注.json'
+            if output.resolve(strict=True) != output or not output.is_file():
+                continue
+            info = output.stat()
+            rank = (info.st_mtime_ns, p.name)
+            if info.st_size and rank > latest:
+                latest, result = rank, p
+        except (OSError, RuntimeError):
+            continue  # A missing, locked or moved result cannot be opened.
+    return result
+
+
 def xml_sequence(exports,target):
     # Video-only selects, linked directly to the user's original 60 fps media.
     # Don't silently conform paths with a different timebase, geometry or origin.
@@ -44,7 +78,9 @@ def xml_sequence(exports,target):
         cursor+=b-a
     length.text=str(cursor)
     ET.indent(root)
-    target.write_bytes(b'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n'+ET.tostring(root,encoding='utf8',xml_declaration=False))
+    raw=b'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE xmeml>\n'+ET.tostring(root,encoding='utf8',xml_declaration=False)
+    disk_guard.check(target,len(raw))
+    target.write_bytes(raw)
     return True
 def secs(v):
     h,rem=divmod(round(v*1000),3600000);m,rem=divmod(rem,60000)
@@ -54,6 +90,7 @@ def safe(v):
     return "'"+s if s.lstrip().startswith(('=','+','-','@','\t','\r')) else s
 def package(db,scope='selected',job=None):
     if scope not in ('selected','job'):raise ValueError('请选择导出范围')
+    disk_guard.check(db.home/'导出')
     exports=[]
     for j in reversed(db.jobs_list()):
         if job and j['id']!=job:continue
@@ -71,7 +108,17 @@ def package(db,scope='selected',job=None):
     if scope=='selected':items=catalog.ordered(db,items)
     sequence=[(by_job[x['job']],[x]) for x in items]
     target=db.home/'导出'/datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-    target.mkdir(parents=True)
+    disk_guard.check(target)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent,prefix='.s3-') as tmp:
+        staging=Path(tmp)/target.name
+        staging.mkdir()
+        n,xml=_write_package(db,exports,items,sequence,staging)
+        disk_guard.check(staging)
+        staging.rename(target)
+    return {'folder':str(target),'count':n,'xml':xml}
+
+def _write_package(db,exports,items,sequence,target):
     meta=[];n=0
     with (target/'选段.csv').open('w',encoding='utf-8-sig',newline='') as f:
         w=csv.writer(f)
@@ -79,6 +126,7 @@ def package(db,scope='selected',job=None):
         for j,clips in exports:
             meta.append({'file':j,'clips':clips,'events':db.visible_events(j['id'])})
         for j,clips in sequence:
+            disk_guard.check(target)
             rate=Fraction(j['meta']['rate'])
             # FFmetadata uses source millisecond ranges, never writes to the original.
             with (target/f"录像{j['id']}_章节.ffmeta").open('a',encoding='utf8',newline='\n') as mf:
@@ -94,6 +142,9 @@ def package(db,scope='selected',job=None):
                         join(e['pts'] for e in events if e['pts'] is not None),join(x['hits'].get(str(e['id']),'') for e in events),join(x['gaps']),
                         x['weapon'],c.get('state',''),int(x['wipe']),c.get('note',''),x.get('gameMode',''),
                         join(round(e['t'],6) for e in events) if k=='kill' else '']))
-    (target/'标注.json').write_text(json.dumps(dict(schema=2,sequence=[x['id'] for x in items],units='source seconds, [in,out), pts use source time base',files=meta),ensure_ascii=False,indent=2),encoding='utf8')
+    data=dict(schema=2,sequence=[x['id'] for x in items],units='source seconds, [in,out), pts use source time base',files=meta)
+    raw=json.dumps(data,ensure_ascii=False,indent=2).encode('utf8')
+    disk_guard.check(target,len(raw))
+    (target/'标注.json').write_bytes(raw)
     xml=xml_sequence(sequence,target/'选段时间线_仅画面.xml')
-    return {'folder':str(target),'count':n,'xml':xml}
+    return n,xml

@@ -112,18 +112,18 @@ def migration(tmp):
             (old / '待导入' / 'sample.jpg').unlink()
             assert {m['kind'] for m in p.missing(db)} == {'image','music','recording'}
         # Force a concurrent old-version commit between snapshot copy and publication.
-        original_copy = shutil.copyfile
-        def racing_copy(src, dst, **kw):
-            result = original_copy(src,dst,**kw)
-            if Path(src).name == 'library.db-wal':
+        original_copy = project.disk_guard.copy
+        def racing_copy(src, dst, path):
+            result = original_copy(src,dst,path)
+            if Path(src.name).name == 'library.db-wal':
                 source.db.execute("INSERT INTO choices VALUES(2,'{}')")
             return result
-        project.shutil.copyfile = racing_copy
+        project.disk_guard.copy = racing_copy
         bad = tmp / 'bad' / 'bad.s3proj'
         try:
             assert '旧版' in denied(Project, bad, True, old/'library.db')
         finally:
-            project.shutil.copyfile = original_copy
+            project.disk_guard.copy = original_copy
         assert not list(bad.parent.iterdir())
         source.db.execute("UPDATE soundtracks SET data='{}'")
         denied(Project, bad, True, old/'library.db')

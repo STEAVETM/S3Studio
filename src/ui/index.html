@@ -63,6 +63,7 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <link rel="stylesheet" href="/timeline.css">
 <link rel="stylesheet" href="/mix.css">
 <link rel="stylesheet" href="/fine.css">
+<link rel="stylesheet" href="/preview_load.css">
 <link rel="stylesheet" href="/captions.css">
 <link rel="stylesheet" href="/studio16.css">
 <link rel="stylesheet" href="/desktop.css">
@@ -161,6 +162,11 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <div id="fineRoot" hidden></div>
 <footer><span><kbd>空格</kbd> 播放　<kbd>←</kbd><kbd>→</kbd> 切换　<kbd>,</kbd><kbd>.</kbd> 逐帧　<kbd>S</kbd> 入选　<kbd>X</kbd> 跳过　<kbd>I</kbd><kbd>O</kbd> 设点</span><div class="row"><button id="quickBackup" class="plain" title="备份当前工程数据库  Ctrl+S">保存备份</button><button id="allOut" class="plain">导出本片标注</button><button id="folder" class="plain">导出目录</button><button class="plain" id="quit">关闭工程</button></div></footer></main>
 <div id="engineNotice" role="alert" hidden>工程连接中断，正在重试…</div>
+<dialog id="diskWarning" role="alertdialog" aria-labelledby="diskTitle" aria-describedby="diskMessage">
+<div class="row spread"><h2 id="diskTitle">磁盘空间警告</h2><button onclick="this.closest('dialog').close()">知道了</button></div>
+<p id="diskMessage" class="warning" style="white-space:pre-line"></p>
+<p class="soft">已暂停向受影响的磁盘写入新内容。已有素材仍可读取，释放空间后可重试。</p>
+<button id="diskPrefs">首选项</button></dialog>
 <dialog id="projectDialog">
 <div class="row spread"><h2>当前工程</h2><button class="plain closeDialog" onclick="this.closest('dialog').close()" aria-label="关闭工程信息">✕</button></div>
 <div class="projectHero"><div class="projectIcon"><svg width="25" height="25" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M2 5h8l2 2h10v13H2zM2 9h20M10 12l5 2.5-5 2.5z"/></svg></div><div class="flex"><h3 id="projectHeading"></h3><small id="saveStatus" role="status"></small></div><button class="strong" id="makeBackup" title="Ctrl+S">保存备份</button></div>
@@ -236,7 +242,13 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <div class="row"><button id="recordingCancel" autofocus>取消</button><button id="recordingConfirm" disabled>确认删除</button></div>
 </dialog>
 <dialog id="tasks" aria-labelledby="taskTitle">
- <div class="row"><h2 id="taskTitle">分析与入库</h2><span class="flex" id="taskCounts" role="status"></span><button onclick="this.closest('dialog').close()">关闭</button></div>
+ <div class="row"><h2 id="taskTitle">任务</h2><span class="flex" id="taskCounts" role="status"></span><button onclick="this.closest('dialog').close()">关闭</button></div>
+ <div id="previewTask" class="task" hidden>
+  <div class="row"><strong id="previewTitle" class="flex">时间线预渲染</strong><button id="previewCancel">取消预渲染</button></div>
+  <progress id="previewProgress" aria-label="预渲染进度" max="1" value="0"></progress>
+  <div class="row"><span id="previewRange" class="soft flex"></span><span id="previewEta" class="taskEta"></span></div>
+  <div id="previewIssue" role="status" hidden></div>
+ </div>
  <div class="row archiveSettings">
   <div class="flex"><b id="archivePolicy">分析录像自动入库</b><small id="archivePath" class="caption">完整录像都可在素材库中查找</small></div>
   <button id="archivePreferences" class="plain">首选项</button>
@@ -255,10 +267,11 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <div id="deliveryCover" hidden><img alt="已确认的封面"><div><b>已设置视频封面</b><div>替换首帧，同时导出完整的「封面.png」。时长和声音保持不变。</div></div></div>
 <p id="deliveryEffects" hidden role="status"></p>
 <div class="row wrap">
-<label>规格<select id="profile"><option value="sample">审阅版 · 720p30</option><option value="master">发布版 · 1080p60</option></select></label>
+<label>分辨率<select id="renderResolution"><option value="480">480p</option><option value="720">720p</option><option value="1080" selected>1080p</option></select></label>
+<label>帧率<select id="renderFps"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select></label>
 <label>导出时遮挡昵称<select id="mask"><option value="smart">智能</option><option value="strict">严格</option><option value="off">关闭</option></select></label>
 </div>
-<p class="soft">每次导出单独保存 MP4 与工程快照。发布前请检查玩家名字遮挡和音乐授权。</p>
+<p class="soft">点「导出」选择保存位置和文件名。工程快照保留在工程内，已设置的封面另存到视频旁。</p>
 <div id="renderTask" hidden>
 <div class="row spread"><b id="renderLabel"></b><time id="renderPercent"></time></div>
 <progress id="renderBar" max="1" aria-label="成片导出进度"></progress>
@@ -266,7 +279,7 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <p id="renderMessage" role="status"></p><p id="renderFolder" class="soft"></p>
 </div>
 <p class="warning" id="renderError" role="alert"></p>
-<div class="row"><button id="openRenderFolder">打开导出目录</button><span class="flex"></span><button id="stopRender" hidden>取消渲染</button><button class="strong" id="startRender">开始导出</button></div>
+<div class="row"><button id="openRenderFolder">打开导出目录</button><span class="flex"></span><button id="stopRender" hidden>取消渲染</button><button class="strong" id="startRender">导出</button></div>
 </dialog>
 <dialog id="pickDialog" aria-labelledby="pickTitle">
  <div class="row spread"><h2 id="pickTitle">存入素材库</h2><button class="plain" id="pickCancel">关闭</button></div>
@@ -322,11 +335,12 @@ async function changeStar(id,restore=false){
  finally{starBusy=false;$('addKill').disabled=!ready||!job}
 }
 async function api(op,d={}){
- const context=['view','projectInfo','backup','showProject','cover','access','clientConfig','shutdown','shared','libraryExport','effects','retryArchive','planDeleteRecording','deleteRecording'].includes(op)?{}:{job:job?.id,id:cur?.id}
+ const context=['preview','view','projectInfo','backup','showProject','cover','access','clientConfig','shutdown','shared','libraryExport','effects','retryArchive','planDeleteRecording','deleteRecording'].includes(op)?{}:{job:job?.id,id:cur?.id}
  const route=op==='cover'&&['confirm','capture'].includes(d.action)?'/cover':'/action'
  const res=await fetch(route,{method:'POST',headers,body:JSON.stringify({op,...context,...d})})
  const a=await res.json()
- if(!res.ok||a.error&&!(op==='libraryExport'&&a.status==='error'))throw new Error(a.error||'本次请求未完成')
+ if(!res.ok||a.error&&op!=='preview'&&!(op==='libraryExport'&&a.status==='error'))throw new Error(a.error||'本次请求未完成')
+ if(op==='folder'&&a.folder)window.chrome?.webview?.postMessage('focusExport:'+a.folder)
  return a
 }
 function bind(id,fn){$(id).onclick=async()=>{try{await fn()}catch(e){toast(e.message)}}}
@@ -703,7 +717,7 @@ function taskRow(j){
 function tasks(){
  // Keep the buttons in place while /state updates analysis progress.
  const list=$('jobs')
- if(!db.jobs.length){list.dataset.ids='';list.innerHTML='<p class="soft">导入录像或跟随 OBS 后，任务会出现在这里。</p>';return}
+ if(!db.jobs.length){list.dataset.ids='';list.innerHTML=$('previewTask').hidden?'<p class="soft">导入录像或跟随 OBS 后，任务会出现在这里。</p>':'';return}
  const ids=db.jobs.map(j=>j.id).join(',')
  if(list.dataset.ids!==ids||list.children.length!==db.jobs.length){
   list.replaceChildren(...db.jobs.map(()=>{const row=document.createElement('div');row.className='task';return row}))
@@ -745,13 +759,29 @@ $('jobs').onclick=async e=>{
  }
 }
 bind('archivePreferences',()=>$('preferences').click())
+bind('diskPrefs',()=>{$('diskWarning').close();$('preferences').click()})
+let storageEpisode=''
+function storageWarning(message){
+ const dlg=$('diskWarning')
+ if(!message){
+  storageEpisode=''
+  if(dlg.open)dlg.close()
+  return
+ }
+ $('diskMessage').textContent=message
+ const issue=message.replace(/[0-9]+(?:\.[0-9]+)? (GB|MB|KB|字节)/g,'')
+ if(issue!==storageEpisode&&!dlg.open)dlg.showModal()
+ storageEpisode=issue
+}
 function status(){
  let running=db.jobs.filter(j=>j.status==='录制中'),j=running[0]||db.jobs.find(j=>['识别中','校准中','等封装'].includes(j.status)),n=db.sequence.length
  $('watch').className='plain '+(db.watch?'green':'soft');$('watch').innerHTML='<i class="bubble"></i>'+(running.length?'跟随录制中':db.watch?'正在监控':'监控已停');
  const failures=db.jobs.filter(j=>j.meta.archive?.status==='error').length
  const archiving=db.jobs.filter(j=>['queued','copying'].includes(j.meta.archive?.status)).length
  const counts=[archiving?archiving+' 份正在入库':'',failures?failures+' 份入库失败':''].filter(Boolean).join(' · ')
- $('watch').title=db.folder;$('manage').textContent=failures?'任务 · 入库失败 '+failures:'任务 '+db.jobs.length
+ $('watch').title=db.folder
+ const progress=$('previewTask').dataset.progress
+ $('manage').textContent=failures?'任务 · 入库失败 '+failures:progress?'任务 · '+progress:'任务 '+(db.jobs.length+Number(!$('previewTask').hidden))
  $('manage').classList.toggle('archiveFailed',!!failures)
  const clockJob=db.jobs.find(x=>x.eta)
  $('manage').title=clockJob?clockJob.name+' · '+clockJob.eta.stage+' · '+taskEta(clockJob.eta):counts||'分析与入库'
@@ -778,6 +808,7 @@ async function refresh(force=false,reset=false){
   let data=await r.json();if(seq!==network)return
   if(drag||windowDrag)return
   if(!window.desktop.accepts(data))return
+  storageWarning(data.diskWarning)
   queueMicrotask(()=>window.desktop.receive(data))
   if(data.ticks){
    for(const tick of data.ticks){const j=jobs(tick.id);if(j){j.progress=tick.progress;j.eta=tick.eta}}
@@ -984,5 +1015,5 @@ document.addEventListener('keydown',e=>{
   jump(sourceFrames?timelineFrames.floor(v.currentTime)+dir/60:(Math.round(v.currentTime*rate())+dir+.05)/rate())
  }
 })
-</script><script src="/task_eta.js"></script><script src="/studio.js"></script><script src="/timeline.js"></script><script src="/live.js"></script><script src="/mix.js"></script><script src="/keyframes.js"></script><script src="/audio_fx.js"></script><script src="/visual_fx.js"></script><script src="/stock.js"></script><script src="/captions.js"></script><script src="/cover.js"></script><script src="/fine.js"></script><script src="/desktop.js"></script><script src="/shared.js"></script><script src="/shared_export.js"></script><script src="/preferences.js"></script><script>refresh(true);setInterval(()=>{if(!closed)refresh()},650)
+</script><script src="/task_eta.js"></script><script src="/studio.js"></script><script src="/timeline.js"></script><script src="/live.js"></script><script src="/mix.js"></script><script src="/keyframes.js"></script><script src="/audio_fx.js"></script><script src="/preview_fx.js"></script><script src="/visual_fx.js"></script><script src="/stock.js"></script><script src="/captions.js"></script><script src="/cover.js"></script><script src="/preview_load.js"></script><script src="/preview_reader.js"></script><script src="/preview.js"></script><script src="/fine.js"></script><script src="/desktop.js"></script><script src="/shared.js"></script><script src="/shared_export.js"></script><script src="/preferences.js"></script><script>refresh(true);setInterval(()=>{if(!closed)refresh()},650)
 </script></html>

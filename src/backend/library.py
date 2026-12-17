@@ -1,6 +1,7 @@
 """Offline and growing-file indexing. All seconds refer to the source presentation timeline."""
 import os,sys,time,threading,subprocess,sqlite3,json,ctypes,queue,math,traceback,hashlib
 from pathlib import Path
+import disk_guard
 from fractions import Fraction
 from collections import defaultdict,deque
 import catalog,environment
@@ -67,7 +68,9 @@ class Library:
         self.permission_epoch=0
         self.offline=offline
         self.workers=[]
-        self.home=Path(home).resolve();self.home.mkdir(exist_ok=True,parents=True)
+        self.home=Path(home).resolve()
+        if not (self.home/'library.db').exists():disk_guard.check(self.home)
+        self.home.mkdir(exist_ok=True,parents=True)
         self.guard=threading.RLock();self.stopping=threading.Event()
         self.db=sqlite3.connect(self.home/'library.db',check_same_thread=False,isolation_level=None)
         self.db.row_factory=sqlite3.Row
@@ -102,8 +105,11 @@ class Library:
         editor.init(self);sequence.init(self)
     def query(self,sql,*args):
         with self.guard:return [dict(x) for x in self.db.execute(sql,args)]
-    def write(self,sql,*args,progress_only=False):
+    def write(self,sql,*args,progress_only=False,finalizing=False):
         with self.guard:
+            # Only terminal state updates for interrupted workers may pass
+            # while storage is blocked. Do not strand a job in "running".
+            if not finalizing:disk_guard.check(self.home)
             cur=self.db.execute(sql,args)
             self.generation+=1
             if not progress_only:self.catalog+=1
@@ -183,9 +189,9 @@ class Library:
         return [n for n,owner in self._related_failures(i).items() if owner==i]
     def job(self,i):
         r=self.query("select * from files where id=?",i)[0];r['meta']=json.loads(r['meta']);return r
-    def update(self,i,**props):
+    def update(self,i,*,finalizing=False,**props):
         keys=','.join(k+'=?' for k in props)
-        self.write("update files set "+keys+" where id=?",*[json.dumps(v) if k=='meta' else v for k,v in props.items()],i,progress_only=keys=='progress=?')
+        self.write("update files set "+keys+" where id=?",*[json.dumps(v) if k=='meta' else v for k,v in props.items()],i,progress_only=keys=='progress=?',finalizing=finalizing)
     def save(self,id,**patch):
         with self.guard:
             r=self.query('select data from choices where id=?',id)
@@ -253,6 +259,7 @@ class Library:
             (select 1 from events where job=? and k='kill' and evidence='s3si') limit 1""",
             i,job['progress'] or 0,'checked' in job['meta'],i))
     def supplement(self,i):
+        disk_guard.check(self.home)
         """Add missing personal notifications to an indexed file without replaying the match models."""
         with self.guard:
             job=self.job(i)
@@ -293,6 +300,7 @@ class Library:
             self.estimates.pop(i,None)
             self.supplements.pop(i,None)
     def retry_analysis(self,i):
+        disk_guard.check(self.home)
         with self.guard:
             i=self._related_failures(i).get(i,i)
             job=self.job(i)
@@ -310,6 +318,7 @@ class Library:
             self.jobs.put((i,False))
             return i
     def enqueue(self,path,live=False,retry=False):
+        disk_guard.check(self.home)
         p=Path(path).expanduser().resolve()
         if not p.is_file() or p.suffix.lower() not in MEDIA:raise ValueError('请选择本地录像文件')
         if not live and writing(p):live=True
@@ -507,7 +516,7 @@ class Library:
             self.estimates.pop(i,None)
             if i in self.supplements:
                 previous=self.supplements.pop(i)
-                self.update(i,status=previous,error='补扫未完成，已保留原标记 · '+error)
+                self.update(i,status=previous,error='补扫未完成，已保留原标记 · '+error,finalizing=True)
                 return
             self.rescans.pop(i,None)
             job=self.job(i);meta=job['meta']
@@ -516,7 +525,7 @@ class Library:
                 if not job['stamp']:meta.pop('archive',None)
                 elif status=='中断':record['status']='queued'
                 else:record.update(status='error',error='原片尚未归档 · '+error)
-            self.update(i,status=status,error=error,meta=meta)
+            self.update(i,status=status,error=error,meta=meta,finalizing=True)
     def stop(self,i):return i in self.cancelled or self.stopping.is_set()
     def cancel(self,i):
         self.cancelled.add(i)
@@ -528,6 +537,8 @@ class Library:
         for i in list(self.running):self.cancel(i)
         for worker in self.workers:worker.join()
     def log(self,i,text):
+        try:disk_guard.check(self.home)
+        except disk_guard.DiskSpaceError:return
         with (self.home/'errors.log').open('a',encoding='utf8') as f:f.write(str(i)+' '+text+'\n')
     def tail(self,i,p,proc):
         try:

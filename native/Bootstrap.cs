@@ -204,7 +204,18 @@ namespace S3Studio
         public static int Pick(string kind, string initial)
         {
             string[] result = new string[0];
-            if (kind == "dir" || kind == "shared" || kind == "libraryExport")
+            if (kind == "movie")
+            {
+                using (var dialog = new SaveFileDialog {
+                    Title = "导出成片", InitialDirectory = Path.GetDirectoryName(initial),
+                    FileName = Path.GetFileName(initial), Filter = "MP4 视频 (*.mp4)|*.mp4",
+                    DefaultExt = "mp4", AddExtension = true, OverwritePrompt = true,
+                    CheckPathExists = true, RestoreDirectory = true, ValidateNames = true,
+                    DereferenceLinks = false
+                })
+                    if (dialog.ShowDialog() == DialogResult.OK) result = new[] { dialog.FileName };
+            }
+            else if (kind == "dir" || kind == "shared" || kind == "libraryExport")
             {
                 using (var dialog = new FolderBrowserDialog {
                     Description=kind == "dir" ? "选择 OBS 录像文件夹" :

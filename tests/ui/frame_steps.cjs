@@ -136,8 +136,10 @@ const assert=require('node:assert/strict')
     await new Promise(requestAnimationFrame)
     const t=fine.view().time
     const deck=document.querySelector('#feMainLayer .fePicture[style*="visibility: visible"]')
-    const fx=deck?.querySelector('canvas.feFxFrame')
-    if(t<.44&&!fx&&deck?.querySelector('video')?.style.visibility!=='hidden')direct++
+    // The ahead buffer can take over during this test. Sample the presented
+    // canvas, never a deck hidden beneath the prerendered frame.
+    const fx=document.querySelector('#feOutput .fePreviewCache:not([hidden])')||deck?.querySelector('canvas.feFxFrame')
+    if(t<.44&&!deck?.querySelector('canvas.feFxFrame')&&deck?.querySelector('video')?.style.visibility!=='hidden')direct++
     if(t<.52||!fx)continue
     sample.drawImage(fx,0,0,24,16)
     let hash=0
