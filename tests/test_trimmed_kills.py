@@ -86,4 +86,30 @@ with tempfile.TemporaryDirectory() as tmp:
         editor.apply(db,dict(title='trim',revision=editor.revision(db),items=[dict(id=mid,start=18,end=20)]))
         check([mid])
         print('PASS trims, start inclusive, end exclusive, overlaps, undo, editor, restore, MCP, reopen and export')
+        # Three delayed hints extend automatic lead-ins into the previous group.
+        # Include a manual point even if its own suggestion has been skipped.
+        db.write('insert into files values(?,?,?,?,?,?,?)',3,str(media),library.fingerprint(media),
+                 '已完成',60,json.dumps(meta),'')
+        db.event(3,'session_start',0,b=1)
+        manual=db.event(3,'kill',5.95,ev='manual')
+        db.save(manual,state='skip')
+        ids=[manual]
+        for raw,t in [(7.7,14.633333),(15.9,21.8),(25,27)]:
+            eid=db.event(3,'kill',t,b=1,ev='slide')
+            db.write('update events set raw=? where id=?',raw,eid)
+            ids.append(eid)
+        for eid in ids[1:3]:db.save(eid,state='keep')
+        spans,clips=db.indexed(3)
+        assert spans[0]['kills']==4 and spans[0]['multi']==0 and spans[0]['kept']==2
+        assert [c['count'] for c in db.clips(3,source=True)]==[1,1,1,1]
+        assert [round(c['z']-c['a'],1) for c in clips[1:]]==[13.1,12.1,8.2]
+        for n,c in enumerate(clips[1:]):
+            assert c['count']==2 and c['maxStreak']==1 and not c['tight']
+            assert [e['id'] for e in c['events']]==ids[n:n+2]
+            assert [e['id'] for e in catalog.owned_events(c)]==[ids[n+1]]
+        db.save(ids[1],a=6)
+        assert db.clips(3)[1]['count']==1
+        db.save(ids[1],a=None)
+        assert db.clips(3)[1]['count']==2
+        print('PASS delayed automatic ranges, skipped neighbour, correct source counts and trim reset')
     finally:db.db.close()

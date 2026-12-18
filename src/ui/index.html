@@ -306,6 +306,8 @@ function groupEvents(x){
  const ids=new Set(x.groupIds)
  return x.events.filter(e=>ids.has(e.id))
 }
+// Overlapping cuts may have the same first kill. Keep each card anchored to its own marker.
+const cardTime=x=>x.groupIds?(x.events.find(e=>e.id===x.id)?.t??x.first):x.first
 const title=x=>x.kind==='star'?'手动标星'+(x.count?' · '+x.count+' 杀':''):x.maxStreak?'共 '+x.count+' 杀':['','单杀','双杀','三连杀','四连杀'][x.count]||x.count+' 连杀';
 const delta=x=>x.gaps.length?Math.max(...x.gaps):1e9;
 const gapText=x=>x.gaps.map(g=>g.toFixed(2)).join(' / ')+(x.gaps.length?' s':'');
@@ -366,10 +368,10 @@ function available(x){
 function resetFilters(){matchFilter=null;filter=0;for(let k of ['tf','wf','mf','gf'])$(k).selectedIndex=0}
 function order(a,b){
  const sort=$('sort').value
- if(sort==='newest')return b.job-a.job||b.first-a.first
- if(sort==='time')return a.job-b.job||a.first-b.first
+ if(sort==='newest')return b.job-a.job||cardTime(b)-cardTime(a)
+ if(sort==='time')return a.job-b.job||cardTime(a)-cardTime(b)
  const priority=sort==='kills'?b.count-a.count:sort==='gap'?0:b.score-a.score
- return priority||delta(a)-delta(b)||b.job-a.job||a.first-b.first
+ return priority||delta(a)-delta(b)||b.job-a.job||cardTime(a)-cardTime(b)
 }
 function list(reveal=false){
  window.clipLabels?.sync()
@@ -409,10 +411,10 @@ function renderCards(reveal=false,force=false){
  }
  cardStamp=stamp
  function card(x){
- let j=jobs(x.job),src='/thumb?job='+x.job+'&time='+Math.max(0,x.first-.18).toFixed(3)+'&key='+key;
+ let j=jobs(x.job),at=cardTime(x),src='/thumb?job='+x.job+'&time='+Math.max(0,at-.18).toFixed(3)+'&key='+key;
  const status=x.choice.state==='keep'?'★ 已选':x.choice.state==='skip'?'跳过':x.wipe?'敌方团灭':x.tight?'快速连杀':'';
  const detail=[x.gameMode,gapText(x)||x.weapon||'待确认武器'].filter(Boolean).join(' · ')
- return '<button data-id="'+x.id+'" class="card '+(cur?.id===x.id?'current':'')+'"><div class="photo">'+(j.status==='已完成'?'<img loading="lazy" alt="" src="'+src+'">':'<span class="soft">'+esc(j.status)+'</span>')+'<time>'+(x.z-x.a).toFixed(1)+'s</time></div><div class="flex"><div class="row"><strong class="'+(x.count>=2?'green':'')+'">'+title(x)+'</strong><span class="badge '+(x.choice.state==='keep'?'green':'violet')+'">'+esc(status)+'</span></div><div class="caption"><time>'+tc(x.first)+'</time> · '+esc(detail)+'</div><div class="sub caption">'+esc(x.choice.note||j.name)+'</div></div></button>'
+ return '<button data-id="'+x.id+'" class="card '+(cur?.id===x.id?'current':'')+'"><div class="photo">'+(j.status==='已完成'?'<img loading="lazy" alt="" src="'+src+'">':'<span class="soft">'+esc(j.status)+'</span>')+'<time>'+(x.z-x.a).toFixed(1)+'s</time></div><div class="flex"><div class="row"><strong class="'+(x.count>=2?'green':'')+'">'+title(x)+'</strong><span class="badge '+(x.choice.state==='keep'?'green':'violet')+'">'+esc(status)+'</span></div><div class="caption"><time>'+tc(at)+'</time> · '+esc(detail)+'</div><div class="sub caption">'+esc(x.choice.note||j.name)+'</div></div></button>'
  }
  box.innerHTML=spacer(start)+batch.map(x=>x.kind==='star'
   ? '<div class="starRow">'+card(x)+'<button class="removeStar" data-remove="'+x.id+'" aria-label="删除标星 '+tc(x.first)+'" title="删除标星 · '+tc(x.first)+'">删除</button></div>'

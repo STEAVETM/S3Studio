@@ -34,21 +34,30 @@ def _summarize(x,kills):
     x['score']=5 if x['kind']=='star' else min(5,1+max(0,streak-1)*2+int(x['tight'])+int(x['wipe']))
     x['verified']=n>0 and all(e['evidence']=='slide' for e in kills)
 
-def _trimmed_events(clips,rows):
-    """Project source markers into explicit [in,out) cuts without regrouping them."""
+def _clip_events(clips,rows):
+    """Count [in,out) even for default cuts. A delayed slide can extend the lead-in across groups."""
     from bisect import bisect_left
     from collections import Counter
-    edited=[x for x in clips if x['usable'] and ('a' in x['choice'] or 'z' in x['choice'])]
-    if not edited:return
+    if not clips:return
     kills=[e for e in rows if e['k']=='kill']
     times=[e['t'] for e in kills]
     wipes=[e['t'] for e in rows if e['k']=='wipeout' and e['side']=='enemy']
     owners={e['id']:x['id'] for x in clips if x['kind']=='kill' for e in x['events']}
-    for x in edited:
+    for x in clips:
+        if not x['usable']:continue
+        explicit='a' in x['choice'] or 'z' in x['choice']
+        if x['kind']=='star' and not explicit:continue
         a,z=x['a'],x['z']
         lo,hi=bisect_left(times,a),bisect_left(times,z)
         if lo==hi:continue
+        # A plain suggestion with no extra points keeps its original wipe
+        # verdict (its scoring window can extend past the default tail).
+        if not explicit and hi-lo==x['count']:continue
         points=kills[lo:hi]
+        if not explicit:
+            # Do not borrow kills from a different match at a replay cut.
+            points=[e for e in points if e['battle']==x['b']]
+            if len(points)==x['count']:continue
         end=points[-1]['t']
         w=bisect_left(wipes,end)
         wipe=w<len(wipes) and wipes[w]<z and wipes[w]-end<=2.5
@@ -261,7 +270,7 @@ class Library:
             choices={r['id']:json.loads(r['data']) for r in self.query('select choices.* from choices join events on choices.id=events.id where job=?',i)}
             clips=group(job,rows,choices,self.gap)
             catalog.index(spans,clips)
-            if not source:_trimmed_events(clips,rows)
+            if not source:_clip_events(clips,rows)
             # Neighbour markers can leave the range on deletion or regrouping.
             # Their local hit adjustments must never lock the cut's boundaries.
             for x in clips:

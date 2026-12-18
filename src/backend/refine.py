@@ -1,4 +1,4 @@
-"""Native-PTS checks against the moving squid icon and its two backing edges."""
+"""Native-PTS checks against the moving squid or octopus icon and its two backing edges."""
 import sys, os, math
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent

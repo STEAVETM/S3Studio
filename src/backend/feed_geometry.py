@@ -1,4 +1,4 @@
-"""Fixed white squid plus two backing edges. Ignore team ink and all glyphs."""
+"""White squid or octopus plus two backing edges. Ignore team ink and all glyphs."""
 import cv2,numpy as np
 
 # Coordinates are in the HUD's 1920 x 1080 reference system. The full
@@ -15,6 +15,17 @@ _ICON = np.array([int(v,16) for v in (
     '04dfeed94cffe98c32' '04ddfffe757764cb20' '013aefffd830038510'
     '01169cfffe40000000' '001238acfb10000000' '00101137b500000000'
     '000010000000000000')], np.uint8).reshape(19,18)
+
+# Rounded octopus silhouette at the same HUD origin as the squid.
+# Quantized luma of the icon only, independent of ink, names and language.
+_OCTOPUS = np.array([int(v,16) for v in (
+    '111111224333111111' '1111047bdddc842111' '111129ffffffeb7211'
+    '11116effffffffe931' '1112affffffffffe82' '1113ddbcdfffffffd6'
+    '1114a8bb9dfffffffb' '11225cc89bdffffffd' '26615dc46abddefffe'
+    '4db24cfbc99abceffe' '4ed988cdaa949bdffc' '3dfeebaa8bc69caff9'
+    '27befffebaeeebbfa3' '115cffffd8adc68831' '113beeffec95312101'
+    '111367dfffd5431111' '1111229ffefcc82111' '111111388aefd71111'
+    '111111111379731111')], np.uint8).reshape(19,18)
 
 def _hud(frame):
     if frame.format.name in ('yuv420p', 'yuvj420p', 'yuv444p', 'yuv422p', 'nv12', 'gray'):
@@ -57,6 +68,11 @@ def icon_rows(y,tracking=True,calibration=False):
         patch = y[y0-748:y0-748+h, x0-_LEFT:x0-_LEFT+w]
         small = cv2.resize(patch, (w//2,h//2), interpolation=cv2.INTER_AREA)
         scores = cv2.matchTemplate(small, _ICON, cv2.TM_CCOEFF_NORMED)
+        # Merge before suppressing peaks. One animation can match both icons
+        # a couple of pixels apart, but it must produce only one trajectory.
+        octopus = cv2.matchTemplate(small, _OCTOPUS, cv2.TM_CCOEFF_NORMED)
+        cv2.threshold(octopus, .82, 0, cv2.THRESH_TOZERO, dst=octopus)
+        cv2.max(scores, octopus, dst=scores)
         for _ in range(5):
             _, score, _, (i,j) = cv2.minMaxLoc(scores)
             if score < (.75 if calibration else .73):

@@ -5,16 +5,16 @@ from unittest.mock import patch
 stage=Path(sys.argv[1]).resolve()
 sys.path.insert(0,str(stage))
 from refine import np,cv2,av,slides,_trajectories
-from feed_geometry import _ICON,icon_rows,_hud
+from feed_geometry import _ICON,_OCTOPUS,icon_rows,_hud
 import library
 
-def make(x,ink,width,with_bar=True,with_icon=True):
+def make(x,ink,width,with_bar=True,with_icon=True,icon=_ICON):
     img=np.full((1080,1920,3),173,np.uint8)
     if with_bar:
         img[987:1042,x-22:x+492]=[31,28,38]
         img[999:1030,x+99:x+430:11]=225
     if with_icon:
-        img[996:1034,x:x+36]=cv2.resize(20+_ICON*14,(36,38),interpolation=cv2.INTER_LINEAR)[:,:,None]
+        img[996:1034,x:x+36]=cv2.resize(20+icon*14,(36,38),interpolation=cv2.INTER_LINEAR)[:,:,None]
     img[997:1033,x+37:x+70]=ink
     if width!=1920:img=cv2.resize(img,(width,720),interpolation=cv2.INTER_AREA)
     return _hud(av.VideoFrame.from_ndarray(img,format='rgb24').reformat(format='yuv420p'))
@@ -27,6 +27,15 @@ for width in (1920,1280):
         assert len(hits)==1,(width,ink,hits,seq)
         assert not rows(500,with_bar=False)
         assert not rows(500,with_icon=False)
+        # Rounded octopus and squid share the same bar and can both score
+        # at a single location. Never emit two detections for the same row.
+        for path in ((538,668,726,726),(470,606,710,726)):
+            seq=[(n/30,n,rows(x,icon=_OCTOPUS)) for n,x in enumerate(path,1)]
+            assert all(len(hits)==1 for _,_,hits in seq),seq
+            peaks=list(_trajectories(seq))
+            assert len(peaks)==1 and peaks[0][1]==1 and peaks[0][2]>=.82,peaks
+        assert not rows(538,with_bar=False,icon=_OCTOPUS)
+        assert not list(_trajectories((n/30,n,rows(726,icon=_OCTOPUS)) for n in range(5)))
 assert not list(_trajectories([(0,0,[(724,996,.97)]),(.033,1,[(724,996,.97),(490,996,.84)]),(.067,2,[(724,996,.97)])]))
 def starts(*rows):
     return [frame for _,frame,_ in _trajectories((i/30,i,hits) for i,hits in enumerate(rows))]
@@ -64,7 +73,7 @@ assert check_opening(12)==[100,101]
 assert starts([(536,972,.77)],[(666,936,.93),(538,996,.86)],
               [upper,(666,996,.97)],[upper,lower])==[0,1]
 print('PASS occupied stack, upper-row reveal, missing frame, one-frame double')
-print('PASS six team inks, arbitrary glyphs, 720p/1080p, absent backing, absent icon and stationary cards',flush=True)
+print('PASS squid and octopus, six team inks, arbitrary glyphs, 720p/1080p, absent backing, absent icon and stationary cards',flush=True)
 with tempfile.TemporaryDirectory(dir=stage.parent) as temp:
     folder=Path(temp)
     os.environ['S3STUDIO2_HOME']=str(folder/'profile')
