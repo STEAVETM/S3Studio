@@ -6,6 +6,7 @@ from fractions import Fraction
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -132,6 +133,128 @@ class Delivery(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'原始素材'):movie_output.selection(self.db,video)
         with self.assertRaises(ValueError):movie_output.selection(self.db,folder/'wrong.mov')
         with self.assertRaises(ValueError):movie_output.selection(self.db,self.home/'blocked.mp4')
+
+    def export_to(self, path):
+        options = dict(timeline='fine', revision='fixture', mask='off', resolution=480, fps=30)
+        return delivery.choose_output(self.db, options, '测试项目', lambda _:str(path))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows sharing modes')
+    def test_busy_before_render(self):
+        target = self.root/'播放中的视频.mp4'
+        target.write_bytes(b'original')
+        with target.open('rb'), patch.object(production, 'run') as render:
+            with self.assertRaisesRegex(ValueError, '占用'):
+                self.export_to(target)
+            render.assert_not_called()
+        self.assertIsNone(delivery.status(self.db))
+        self.assertFalse((self.home/'导出').exists())
+        self.assertEqual(target.read_bytes(), b'original')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows sharing modes')
+    def test_lock_until_cancel(self):
+        # Pause real worker threads at the encoder boundary. A separate process
+        # must be unable to play, modify, rename or delete either destination.
+        probe = """
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+for op in (p.read_bytes, lambda:p.open('ab'), lambda:p.rename(p.with_suffix('.bak')), p.unlink):
+    try: op()
+    except PermissionError: continue
+    raise SystemExit('unexpected access: ' + str(op))
+"""
+        target = self.root/'剪辑 🎬.mp4'
+        for existing in (False, True):
+            if existing:
+                target.write_bytes(b'old')
+            started, resume = threading.Event(), threading.Event()
+            def encoder(*args):
+                started.set()
+                resume.wait(15)
+                args[5](.5, 'test')
+                raise AssertionError('missed cancellation')
+            with patch.object(production, 'run', encoder):
+                job = self.export_to(target)
+                try:
+                    self.assertEqual(target.stat().st_size, 3 if existing else 0)
+                    self.assertTrue(started.wait(5))
+                    subprocess.run([sys.executable, '-I', '-B', '-c', probe, str(target)],
+                                   check=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+                finally:
+                    delivery.cancel(self.db, job['id'])
+                    resume.set()
+                    self.db.renderWorker.join(10)
+            self.assertEqual(delivery.status(self.db)['status'], 'cancelled')
+            self.assertFalse(Path(job['archive']).exists())
+            if existing:
+                self.assertEqual(target.read_bytes(), b'old')
+            else:
+                self.assertFalse(target.exists())
+
+    def test_startup_failure_and_retry(self):
+        target = self.root/'未启动 🎬.mp4'
+        with patch.object(threading.Thread, 'start', side_effect=RuntimeError('worker')):
+            with self.assertRaisesRegex(RuntimeError, 'worker'):
+                self.export_to(target)
+        self.assertIsNone(delivery.status(self.db))
+        self.assertFalse(target.exists())
+        self.export_to(target)
+        self.db.renderWorker.join(30)
+        result = delivery.status(self.db)
+        self.assertEqual(result['status'], 'done', result)
+        self.assertGreater(target.stat().st_size, 1000)
+        target.unlink()
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows sharing modes')
+    def test_publish_with_readers_blocked_and_legacy_fallback(self):
+        import ctypes
+        import output_lock
+        import project
+        native_set = output_lock._set
+        target = self.root/'替换 🎬.mp4'
+        source = self.root/'staged.mp4'
+        for legacy in (False, True):
+            for existing in (False, True):
+                if existing:
+                    target.write_bytes(b'original')
+                source.write_bytes(b'verified')
+                def on_commit(handle, kind, data, length):
+                    if kind == output_lock._FILE_RENAME_INFO_EX:
+                        with self.assertRaises(PermissionError):
+                            target.read_bytes()
+                        if legacy:
+                            ctypes.set_last_error(50)  # ERROR_NOT_SUPPORTED
+                            return 0
+                    return native_set(handle, kind, data, length)
+                with patch.object(output_lock, '_set', on_commit):
+                    with output_lock.OutputLock(target, project._file_mark(target)) as output:
+                        output.publish(source)
+                self.assertFalse(source.exists())
+                self.assertEqual(target.read_bytes(), b'verified')
+                target.unlink()
+
+    def test_failed_publish_preserves_files(self):
+        import output_lock
+        target = self.root/'交付失败.mp4'
+        publish = output_lock.OutputLock.publish
+        def fail_selected(output, source):
+            if output.path == target:
+                raise OSError('publish failed')
+            return publish(output, source)
+        for existing in (False, True):
+            if existing:
+                target.write_bytes(b'original')
+            with patch.object(output_lock.OutputLock, 'publish', fail_selected):
+                job = self.export_to(target)
+                self.db.renderWorker.join(30)
+            result = delivery.status(self.db)
+            self.assertEqual((result['status'], result['message']), ('error', 'publish failed'))
+            self.assertFalse(Path(job['archive']).exists())
+            self.assertFalse(target.with_name('交付失败-封面.png').exists())
+            if existing:
+                self.assertEqual(target.read_bytes(), b'original')
+            else:
+                self.assertFalse(target.exists())
 
     def test_project_reserve(self):
         import editor, project

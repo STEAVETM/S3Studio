@@ -78,9 +78,9 @@ def recheck(db, selected):
         raise ValueError('目标文件已变化，未覆盖。请重新导出。')
 
 
-def publish(db, selected, archive, movie, cancel):
+def publish(db, output, archive, movie, cancel):
     """Never transcode to the chosen name. Only replace after verification."""
-    dest, previous = selected
+    dest = output.path
     report = movie.parent/'效果报告.json'
     if report.is_file():
         disk_guard.check(archive, report.stat().st_size)
@@ -107,13 +107,10 @@ def publish(db, selected, archive, movie, cancel):
             if not cover:
                 raise ValueError('未找到可用的封面文件名')
         (archive/'交付.json').write_bytes(receipt)
-        recheck(db, selected)
+        recheck(db, (dest, output.mark))
         if cancel.is_set():
             raise InterruptedError()
-        if previous:
-            movie.replace(dest)
-        else:
-            _new(movie, dest)
+        output.publish(movie)
     except BaseException:
         if cover:
             cover.unlink(missing_ok=True)

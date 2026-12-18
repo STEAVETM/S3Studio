@@ -164,6 +164,16 @@ class MediaExport(unittest.TestCase):
                                self.cancel, lambda x: x > 0 and self.cancel.set())
         self.assertFalse(list(self.directory.iterdir()))
 
+    def test_video_reserved_before_progress(self):
+        def check_target(value):
+            self.assertTrue(self.target.is_file())
+            self.assertEqual(self.target.stat().st_size, 0)
+            if os.name == 'nt':
+                with self.assertRaises(PermissionError):
+                    self.target.read_bytes()
+        media_export.write(self.clip, self.target, 'source', 'source', self.cancel, check_target)
+        self.assertGreater(self.target.stat().st_size, 0)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows process guard')
     def test_host_handle_closure_stops_worker(self):
         with subprocess.Popen([sys.executable, '-I', '-B', '-c',

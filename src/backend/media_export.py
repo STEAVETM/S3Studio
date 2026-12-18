@@ -1,5 +1,6 @@
 """Publish one verified library reference without modifying the source or project."""
 from collections import deque
+from contextlib import nullcontext
 from fractions import Fraction
 import math
 import os
@@ -9,6 +10,7 @@ import tempfile
 import threading
 
 import disk_guard
+from output_lock import OutputLock
 from library import FF, fingerprint
 from refine import av
 
@@ -206,7 +208,7 @@ def _video(item, src, dest, size, fps, cancel, progress):
 
 
 def write(item, target, size, fps, cancel, progress):
-    """Write a single inspected item. The destination is created only on success."""
+    """Reserve a video's destination before encoding. Publish only verified output."""
     if size not in SIZES or fps not in FPS:
         raise ValueError('无效的导出尺寸或帧率')
     _check(cancel)
@@ -221,9 +223,10 @@ def write(item, target, size, fps, cancel, progress):
         raise ValueError('素材已移动或改变，请刷新后再导出')
     identity = src.stat()
     disk_guard.check(target, identity.st_size if kind != 'video' else 0)
-    progress(0.)
-    _check(cancel)
-    with tempfile.TemporaryDirectory(dir=target.parent, prefix='.s3-') as tmp:
+    reservation = OutputLock(target) if kind == 'video' else nullcontext()
+    with reservation as output, tempfile.TemporaryDirectory(dir=target.parent, prefix='.s3-') as tmp:
+        progress(0.)
+        _check(cancel)
         dest = Path(tmp) / ('output' + ext)
         if kind == 'video':
             _video(item, src, dest, size, fps, cancel, progress)
@@ -238,7 +241,9 @@ def write(item, target, size, fps, cancel, progress):
         _check(cancel)
         disk_guard.check(target)
         # The last operation never replaces a file created by another window.
-        if os.name == 'nt':
+        if output:
+            output.publish(dest)
+        elif os.name == 'nt':
             dest.rename(target)
         else:
             os.link(dest, target)

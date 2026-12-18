@@ -41,7 +41,7 @@ REQUIRED = {
     'README.md', 'CHANGELOG.md', 'docs/使用说明.md', 'docs/剪辑工作流.md', 'docs/MCP接入.md',
     'app.py', 'library_host.py', 'mcp_server.py', 'index.html', 'library.html',
     'cover.py', 'cover.css', 'cover.js', 'shortcuts.js', 'preview_fx.js',
-    'movie_output.py', 'disk_guard.py', 'preview_cache.py', 'preview_load.css', 'preview_load.js', 'preview_reader.js', 'preview.js',
+    'movie_output.py', 'output_lock.py', 'disk_guard.py', 'preview_cache.py', 'preview_load.css', 'preview_load.js', 'preview_reader.js', 'preview.js',
     'engine/markers.ts', 'engine/live_next/feed_hint.ts', 'engine/zh-hud.npy',
     'engine/package-lock.json', 'engine/package.json', 'engine/deno.json', 'engine/LICENSE',
     'engine/live_next/models.ts', 'engine/detect/models/context_small_calibration.json',

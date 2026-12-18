@@ -8,6 +8,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import disk_guard
+from output_lock import OutputLock
 from refine import av
 from render_audio import RATE, audio_frame, mix_blocks
 from render_video import pictures
@@ -138,8 +139,9 @@ def run(project, folder, profile, mask, cancel, progress, cover_png=None):
     if not 0 < timeline['seconds'] <= 7200:
         raise ValueError('时间线为空或超过两小时')
     count = max(1, math.ceil((timeline['seconds'] - 1e-6) * PROFILES[profile][1]))
+    disk_guard.check(folder, len(cover_png or b''))
+    output = OutputLock(final)
     try:
-        disk_guard.check(folder, len(cover_png or b''))
         _check_inputs(assets, cancel)
         progress(0, '正在准备编码器')
         report = _encode(temp, timeline, assets, profile, mask, count, cancel, progress, cover_png)
@@ -167,13 +169,14 @@ def run(project, folder, profile, mask, cancel, progress, cover_png=None):
             for source, target in sidecars:
                 source.rename(target)
                 published.append(target)
-            temp.rename(final)
+            output.publish(temp)
         except BaseException:
             for target in published:
                 target.unlink(missing_ok=True)
             raise
         return final
     finally:
+        output.close()
         temp.unlink(missing_ok=True)
         stats_temp.unlink(missing_ok=True)
         still_temp.unlink(missing_ok=True)
