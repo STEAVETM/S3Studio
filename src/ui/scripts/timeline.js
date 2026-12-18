@@ -233,7 +233,7 @@ function paintTimeline(){
    if(x.kind==='star'){
     stars.push('<i class="pin" data-t="'+x.first+'" title="标星 '+tc(x.first)+'" style="left:'+pct(x.first)+'%"></i>')
    }else if(x.kind==='kill'){
-    for(const e of x.events)if(e.t>=a&&e.t<=z){
+    for(const e of groupEvents(x))if(e.t>=a&&e.t<=z){
      const manual=e.evidence==='manual'
      kills.push('<i class="strike'+(manual?' manual':'')+'" data-event="'+e.id+'" data-t="'+e.t+'" title="'+(manual?'手动击杀':'击杀提示')+' '+tc(e.t)+' · 右键编辑" style="left:'+pct(e.t)+'%"></i>')
     }
@@ -294,8 +294,8 @@ function editPoint(e,point){
  stopCut();v.pause();$('trackTip').hidden=true
  const playhead=v.currentTime, dialog=$('killEdit')
  $('killEditTitle').textContent=(existing?'编辑击杀点':'添加击杀点')+'　'+tc(point.time)
- const x=existing&&jobClips.get(job.id)?.find(x=>x.events.some(ev=>ev.id===point.event))
- $('killInfo').textContent=existing?(x?.choice.state==='keep'&&x.count===1?
+ const x=existing&&jobClips.get(job.id)?.find(x=>groupEvents(x).some(ev=>ev.id===point.event))
+ $('killInfo').textContent=existing?(x?.choice.state==='keep'&&groupEvents(x).length===1?
   '这是已入选片段的唯一击杀点。删除后会将片段移出粗剪。':'播放头位于 '+tc(playhead)+'。删除或移动后会更新连杀分组。'):'将这里标记为本人击杀，播放头位置保持不变。'
  $('killRemove').hidden=!existing
  $('killRemove').onclick=()=>{dialog.close();changeKill('remove',context)}
@@ -313,8 +313,9 @@ $('kills').oncontextmenu=e=>{
 }
 $('events').oncontextmenu=e=>{
  const b=e.target.closest('[data-k]')
- if(!b||cur?.kind!=='kill')return
+ if(!b||!cur)return
  const marker=cur.events[+b.dataset.k]
+ if(marker.k!=='kill')return
  editPoint(e,{event:marker.id,time:marker.t})
 }
 

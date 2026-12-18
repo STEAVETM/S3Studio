@@ -13,10 +13,10 @@ import subprocess
 
 SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
-WORK = ROOT / 'work/v2025'
+WORK = ROOT / 'work/v2026'
 BUILD = WORK / 'public'
 STAGE = BUILD / 'stage'
-OUTPUT = ROOT / 'outputs/S3Studio-2.0.25-Windows-x64.exe'
+OUTPUT = ROOT / 'outputs/S3Studio-2.0.26-Windows-x64.exe'
 NATIVE = {
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll', 'WebView2.LICENSE.txt', 'WebView2.NOTICE.txt',

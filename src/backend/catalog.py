@@ -22,6 +22,25 @@ def assign(rows,end):
         if n>=0 and e['t']<=spans[n]['z']:e['battle']=spans[n]['b']
     return spans
 
+def owned_events(x):
+    """Only these events define the source group and are required on a trim."""
+    if 'groupIds' not in x:return x['events']
+    ids=set(x['groupIds'])
+    return [e for e in x['events'] if e['id'] in ids]
+
+def trim_limits(x):
+    events=owned_events(x)
+    return events[0]['t'],events[-1]['t']
+
+def trim_hits(x,a,z):
+    # A hit calibrated on an included neighbour belongs to this cut only.
+    # Trimming it away must not block the original group or change its owner.
+    if 'groupIds' not in x:return x['hits']
+    ids={str(i) for i in x['groupIds']}
+    if a is not None and z is not None:
+        ids.update(str(e['id']) for e in x['events'] if a<=e['t']<z)
+    return {k:v for k,v in x['hits'].items() if k in ids}
+
 def index(spans,clips):
     lookup={s['b']:s for s in spans}
     for x in clips:
@@ -109,7 +128,8 @@ def propose(db,items,title):
         if not x or x['id'] in seen or x['job'] not in ready or x['choice'].get('state')=='skip':
             raise ValueError('只能提议不重复、已完成、非跳过的片段')
         a=item.get('start',x['a']);z=item.get('end',x['z'])
-        if not (0<=a<=x['first']<=x['last']<z<=ready[x['job']]+.0001) or any(not a<=t<z for t in x['hits'].values()):
+        first,last=trim_limits(x)
+        if not (0<=a<=first<=last<z<=ready[x['job']]+.0001) or any(not a<=t<z for t in trim_hits(x,a,z).values()):
             raise ValueError('区间必须覆盖全部提示和已标命中，且位于原片内')
         batch.append(dict(id=x['id'],a=a,z=z,reason=item.get('reason',''),stamp=revision(x)))
         seen.add(x['id'])
@@ -129,7 +149,10 @@ def resolve(db,uid,accept):
             if p['base']!=revision(seq) or any(revision(lookup.get(y['id']))!=y['stamp'] for y in p['items']):
                 raise ValueError('片段或序列已改变，请让 Agent 重新提案')
             ids=[y['id'] for y in p['items']]
-            for y in p['items']:db.save(y['id'],a=y['a'],z=y['z'],state='keep',reason=y['reason'])
+            for y in p['items']:
+                x=lookup[y['id']]
+                db.save(y['id'],a=y['a'],z=y['z'],state='keep',reason=y['reason'],
+                        hits=trim_hits(x,y['a'],y['z']) or None)
             db.setpref('sequence',ids+[x['id'] for x in seq if x['id'] not in ids])
         db.setpref('pending',[x for x in pending if x!=p])
     return {}

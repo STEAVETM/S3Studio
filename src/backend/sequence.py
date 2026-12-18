@@ -318,6 +318,7 @@ def rough(db,content=None,strict=True):
             incomplete.append(x['id'])
             continue
         tag=str(x['count'])+'K' if x['count'] else '标星'
+        if x['kind']=='star' and x['count']:tag='标星 · '+tag
         title=x['choice'].get('note') or x['choice'].get('tag') or j['name']
         ident='r'+str(x['id'])+'-'+catalog.revision([x['a'],x['z'],j['stamp']])[:12]
         source.append(entry(Path(j['path']),j['stamp'],j['meta'],'video',id=ident,job=x['job'],origin=x['id'],

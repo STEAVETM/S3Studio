@@ -53,6 +53,11 @@ with tempfile.TemporaryDirectory(dir=base) as where:
         k=db.event(j,'star',start+1.35,ev='manual')
         db.save(k,a=start,z=start+3,state='keep')
         ids.append(k)
+    if '--trim-kills' in sys.argv:
+        for t in (.4,1.5,2.6):
+            marker=db.event(1,'kill',t,ev='slide')
+            db.save(marker,split=True)
+            if t==1.5:db.save(marker,a=1,z=2,state='keep')
     db.setpref('sequence',ids)
     ff('-f','lavfi','-i','sine=frequency=300:duration=6:sample_rate=48000','音效.wav')
     ff('-f','lavfi','-i','smptebars=size=360x200','-frames:v','1','插图.png')
@@ -111,6 +116,7 @@ with tempfile.TemporaryDirectory(dir=base) as where:
         if '--frames' in sys.argv:check='frame_steps.cjs'
         if '--gpu' in sys.argv:check='preview_fx.cjs'
         if '--prerender' in sys.argv:check='preview_window.cjs'
+        if '--trim-kills' in sys.argv:check='trim_kills.cjs'
         if '--edition' in sys.argv:check='edition.cjs'
         if '--creative' in sys.argv:check='creative19.cjs'
         if '--accordion' in sys.argv:check='accordion.cjs'

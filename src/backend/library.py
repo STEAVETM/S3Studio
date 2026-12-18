@@ -25,6 +25,45 @@ def fingerprint(p):
     s=p.stat()
     with p.open('rb') as f:h=hashlib.sha256(f.read(65536)).hexdigest()[:16]
     return f'{s.st_size}-{s.st_mtime_ns}-{h}'
+def _summarize(x,kills):
+    n=len(kills)
+    x['count']=n
+    x['gaps']=[round(b['t']-a['t'],4) for a,b in zip(kills,kills[1:])]
+    streak=x.get('maxStreak',n)
+    x['tight']=n>1 and streak==n and max(x['gaps'])<=1
+    x['score']=5 if x['kind']=='star' else min(5,1+max(0,streak-1)*2+int(x['tight'])+int(x['wipe']))
+    x['verified']=n>0 and all(e['evidence']=='slide' for e in kills)
+
+def _trimmed_events(clips,rows):
+    """Project source markers into explicit [in,out) cuts without regrouping them."""
+    from bisect import bisect_left
+    from collections import Counter
+    edited=[x for x in clips if x['usable'] and ('a' in x['choice'] or 'z' in x['choice'])]
+    if not edited:return
+    kills=[e for e in rows if e['k']=='kill']
+    times=[e['t'] for e in kills]
+    wipes=[e['t'] for e in rows if e['k']=='wipeout' and e['side']=='enemy']
+    owners={e['id']:x['id'] for x in clips if x['kind']=='kill' for e in x['events']}
+    for x in edited:
+        a,z=x['a'],x['z']
+        lo,hi=bisect_left(times,a),bisect_left(times,z)
+        if lo==hi:continue
+        points=kills[lo:hi]
+        end=points[-1]['t']
+        w=bisect_left(wipes,end)
+        wipe=w<len(wipes) and wipes[w]<z and wipes[w]-end<=2.5
+        if x['kind']=='kill' and len(points)==len(x['events']) and x['wipe']==wipe:continue
+        x['groupIds']=[e['id'] for e in x['events']]
+        if x['kind']=='star':
+            x['events']=[*x['events'],*points]
+        else:
+            x.update(first=points[0]['t'],last=end,events=points)
+        x['wipe']=wipe
+        # Crossing a manual split or the maximum gap does not create a combo.
+        if owners[points[0]['id']]!=owners[points[-1]['id']]:
+            x['maxStreak']=max(Counter(owners[e['id']] for e in points).values())
+        _summarize(x,points)
+
 def group(job,rows,choices,gap=5):
     items=[];last=None
     for e in sorted(rows,key=lambda r:(r['t'],r['id'])):
@@ -41,11 +80,7 @@ def group(job,rows,choices,gap=5):
         items.append(x)
         if k=='kill':last=x
     for x in items:
-        ts=[e['t'] for e in x['events']];n=len(ts) if x['kind']=='kill' else 0
-        x['count']=n;x['gaps']=[round(b-a,4) for a,b in zip(ts,ts[1:])]
-        x['tight']=n>1 and max(x['gaps'])<=1
-        x['score']=min(5,1+max(0,n-1)*2+int(x['tight'])+int(x['wipe'])) if n else (5 if x['kind']=='star' else 0)
-        x['verified']=n>0 and all(e['evidence']=='slide' for e in x['events'])
+        _summarize(x,x['events'] if x['kind']=='kill' else [])
         x['choice']=choices.get(x['id'],{})
         c=x['choice'];dur=job['meta'].get('duration',0)
         # Keep the action leading up to late notifications in the suggested
@@ -214,9 +249,9 @@ class Library:
                 meta=self.job(clip['job'])['meta']
                 meta.setdefault(key,{})[str(clip['b'])]=value
                 self.update(clip['job'],meta=meta)
-    def clips(self,i):
-        return self.indexed(i)[1]
-    def indexed(self,i):
+    def clips(self,i,*,source=False):
+        return self.indexed(i,source=source)[1]
+    def indexed(self,i,*,source=False):
         with self.guard:
             rows=self.visible_events(i)
             job=self.job(i)
@@ -225,7 +260,15 @@ class Library:
                 span['gameMode']=job['meta'].get('modes',{}).get(str(span['b']),'')
             choices={r['id']:json.loads(r['data']) for r in self.query('select choices.* from choices join events on choices.id=events.id where job=?',i)}
             clips=group(job,rows,choices,self.gap)
-            return catalog.index(spans,clips),clips
+            catalog.index(spans,clips)
+            if not source:_trimmed_events(clips,rows)
+            # Neighbour markers can leave the range on deletion or regrouping.
+            # Their local hit adjustments must never lock the cut's boundaries.
+            for x in clips:
+                if x['hits']:
+                    ids={str(e['id']) for e in x['events']}
+                    x['hits']={k:v for k,v in x['hits'].items() if k in ids}
+            return spans,clips
     def visible_events(self,i):
         # Live estimates are useful while recording. A failed offline pass
         # must not publish its uncalibrated detections as confirmed kills.

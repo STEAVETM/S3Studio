@@ -86,7 +86,10 @@ def slides(path,lo,hi,stop=lambda:False,progress=None):
                 if not tracking:rows=list(icon_rows(hud,tracking=True,calibration=True))
                 follow=t+.20
             yield t,fr.pts,rows
-    return sorted(_trajectories(candidates()))
+    # A slide already visible in the first source frame started outside our
+    # evidence. Track its tail so it cannot start again, but do not emit it.
+    # This is source time, not the start of each sparse calibration window.
+    return sorted(peak for peak in _trajectories(candidates()) if peak[0]>0)
 
 def align(raw,peaks,lead=MAX_LEAD,lag=MAX_LAG,offset=.1):
     # Sparse ordered assignment. A prefix trajectory and a raw observation

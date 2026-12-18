@@ -22,7 +22,7 @@ def _time(job, value):
 
 
 def _groups(db, job):
-    return [x for x in db.clips(job) if x['kind'] == 'kill']
+    return [x for x in db.clips(job,source=True) if x['kind'] == 'kill']
 
 
 def _events(group):
@@ -119,7 +119,7 @@ def edit(db, data):
     if type(job) is not int or op not in ('add', 'remove', 'move', 'undo'):
         raise ValueError('请指定录像和击杀点操作')
     with catalog.atomic(db):
-        jobs, clips, _ = editor.guard(db, data.get('revision'))
+        jobs, _, _ = editor.guard(db, data.get('revision'))
         j = next((item for item in jobs if item['id'] == job), None)
         if not j:
             raise ValueError('录像不存在')
@@ -146,7 +146,7 @@ def edit(db, data):
             history.pop(token)
             return result
 
-        before = [x for x in clips if x['job'] == job and x['kind'] == 'kill']
+        before = _groups(db, job)
         order, choices = db.pref('sequence', []), _choices(db, job)
         ident, previous = data.get('event'), None
         if op != 'add':

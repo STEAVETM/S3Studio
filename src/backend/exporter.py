@@ -70,7 +70,7 @@ def xml_sequence(exports,target):
         src=el(clip,'sourcetrack');el(src,'mediatype','video');el(src,'trackindex',1)
         for idx,e in enumerate(x['events'],1):
             point=x['hits'].get(str(e['id']))
-            if point is None:point=e['t'];label={'kill':'提示','star':'标星'}[x['kind']]
+            if point is None:point=e['t'];label={'kill':'提示','star':'标星'}[e['k']]
             else:label='命中'
             if not a<=round(point*60)<b:continue
             mark=el(seq,'marker');el(mark,'name',f'{ix:02d} {label} {idx}')
@@ -141,7 +141,7 @@ def _write_package(db,exports,items,sequence,target):
                         join(round(e['raw'],6) for e in events),join(e['t'] for e in events if e['evidence']=='slide'),
                         join(e['pts'] for e in events if e['pts'] is not None),join(x['hits'].get(str(e['id']),'') for e in events),join(x['gaps']),
                         x['weapon'],c.get('state',''),int(x['wipe']),c.get('note',''),x.get('gameMode',''),
-                        join(round(e['t'],6) for e in events) if k=='kill' else '']))
+                        join(round(e['t'],6) for e in events if e['k']=='kill')]))
     data=dict(schema=2,sequence=[x['id'] for x in items],units='source seconds, [in,out), pts use source time base',files=meta)
     raw=json.dumps(data,ensure_ascii=False,indent=2).encode('utf8')
     disk_guard.check(target,len(raw))

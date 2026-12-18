@@ -51,6 +51,16 @@ def check_first_trigger():
          patch('refine._hud',side_effect=lambda f:f.pts),patch('refine.icon_rows',side_effect=scan):
         assert [p for t,p,s in slides('fixture',0,1)]==[1]
 check_first_trigger()
+# Only the first source frame is excluded. A second arrival on frame 1
+# and arrivals at the beginning of later scan windows must still count.
+def check_opening(offset):
+    from types import SimpleNamespace
+    rows=[[(536,972,.77)],[(666,936,.93),(538,996,.86)],[upper,(666,996,.97)],[upper,lower]]
+    with patch('refine.read_frames',return_value=[(SimpleNamespace(pts=100+i),offset+i/30) for i in range(len(rows))]), \
+         patch('refine._hud',side_effect=lambda f:f.pts-100),patch('refine.icon_rows',side_effect=lambda i,**kw:rows[i]):
+        return [p for t,p,s in slides('fixture',offset,offset+1)]
+assert check_opening(0)==[101]
+assert check_opening(12)==[100,101]
 assert starts([(536,972,.77)],[(666,936,.93),(538,996,.86)],
               [upper,(666,996,.97)],[upper,lower])==[0,1]
 print('PASS occupied stack, upper-row reveal, missing frame, one-frame double')

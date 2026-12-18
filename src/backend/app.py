@@ -206,18 +206,21 @@ def dispatch(d):
         with db.guard:
             j=db.job(i)
             if not db.query('select id from events where id=? and job=?',eid,i):raise ValueError('无法匹配原事件')
-            x=next((a for a in db.clips(i) if a['id']==eid),None)
+            x=next((a for a in db.clips(i,source=op in ('split','join')) if a['id']==eid),None)
             if not x:raise ValueError('分组更新，请重选片段')
             if op=='edit':
                 patch={k:str(d[k])[:160] for k in ['note','state'] if k in d}
                 for k in ['a','z']:
                     if k in d:patch[k]=None if d[k] is None else num(d[k])
                 a=patch.get('a',x['a']);z=patch.get('z',x['z'])
-                if a is not None and z is not None and (not 0<=a<=x['first']<=x['last']<z<=j['meta'].get('duration',1e8)+.0001 or any(not a<=t<z for t in x['hits'].values())):
+                first,last=catalog.trim_limits(x)
+                hits=catalog.trim_hits(x,a,z)
+                if hits!=x['hits']:patch['hits']=hits or None
+                if a is not None and z is not None and (not 0<=a<=first<=last<z<=j['meta'].get('duration',1e8)+.0001 or any(not a<=t<z for t in hits.values())):
                     raise ValueError('入出点应包含本组的所有提示与手动命中，请先拆组或重置')
-                if ('a' in patch or 'z' in patch) and (a is None or z is None) and x['hits']:
-                    patch['a']=max(0,min(x['first']-(8 if x['kind']=='star' else 4),*x['hits'].values()))
-                    patch['z']=min(j['meta'].get('duration') or 1e8,max(x['last']+2.2,max(x['hits'].values())+.001))
+                if ('a' in patch or 'z' in patch) and (a is None or z is None) and hits:
+                    patch['a']=max(0,min(first-(8 if x['kind']=='star' else 4),*hits.values()))
+                    patch['z']=min(j['meta'].get('duration') or 1e8,max(last+2.2,max(hits.values())+.001))
                 if 'state' in patch:
                     order=[v['id'] for v in catalog.contents(db)[2] if v['id']!=eid]
                     if patch['state']=='keep':order.append(eid)
@@ -244,7 +247,7 @@ def dispatch(d):
             else:
                 if not x['choice'].get('split'):raise ValueError('当前组没有手动拆分')
                 db.save(eid,split=False)
-                whole=next((g for g in db.clips(i) if any(e['id']==eid for e in g['events'])),None)
+                whole=next((g for g in db.clips(i,source=True) if any(e['id']==eid for e in g['events'])),None)
                 if whole and whole['id']!=eid:
                     hits={**whole['hits'],**x['hits']}
                     start=min(whole['a'],x['a'],*hits.values())

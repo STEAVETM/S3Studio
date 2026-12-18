@@ -605,7 +605,7 @@ async function inspect(item){
   details.append(note)
   saved.events.forEach((ev,n)=>{
    const button=document.createElement('button')
-   button.textContent=(saved.kind==='star'?'★':'K'+(n+1))+' '+stamp(ev.t)
+   button.textContent=((ev.k||saved.kind)==='star'?'★':'K'+(saved.kind==='star'?n:n+1))+' '+stamp(ev.t)
    button.disabled=item.missing
    button.onclick=()=>{if(media){media.pause();seekSource(ev.t)}}
    details.append(button)

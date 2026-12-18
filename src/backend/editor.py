@@ -115,7 +115,7 @@ def snapshot(db,content=None):
     def values(x):
         return {k:x['choice'][k] for k in ('a','z','state','reason','hits') if k in x['choice']}
     changed=[(x,values(x)) for x in xs if x['choice']]
-    return dict(order=order,mix=mix(db),cuts=[dict(id=x['id'],job=x['job'],ids=[e['id'] for e in x['events']],values=v) for x,v in changed if v])
+    return dict(order=order,mix=mix(db),cuts=[dict(id=x['id'],job=x['job'],ids=[e['id'] for e in catalog.owned_events(x)],values=v) for x,v in changed if v])
 def revision(db,content=None):
     content=content or catalog.contents(db)
     jobs,xs,seq=content
@@ -142,7 +142,7 @@ def restore(db,version,expected=None):
         jobs,xs,seq=catalog.contents(db);lookup={x['id']:x for x in xs}
         for c in saved['cuts']:
             x=lookup.get(c['id'])
-            if not x or c['job']!=x['job'] or c['ids']!=[e['id'] for e in x['events']]:
+            if not x or c['job']!=x['job'] or c['ids']!=[e['id'] for e in catalog.owned_events(x)]:
                 raise ValueError('标星或分组已改变，请先恢复对应标星或分组')
         target={x['id']:x['values'] for x in saved['cuts']}
         record(db,'回滚前')
@@ -193,16 +193,17 @@ def apply(db,args,automatic=False):
             if not x or x['id'] in seen or x['job'] not in by_job or x['choice'].get('state')=='skip':
                 raise ValueError('只允许不重复、已完成且未跳过的击倒或手动标星')
             j=by_job[x['job']];a=item.get('start',x['a']);z=item.get('end',x['z'])
-            hits=dict(x['hits'])
-            if 'hit' in item:hits[str(x['events'][0]['id'])]=item['hit']
-            if not 0<=a<=x['first']<=x['last']<z<=j['meta']['duration'] or any(not a<=t<z for t in hits.values()):
+            first,last=catalog.trim_limits(x)
+            hits=dict(catalog.trim_hits(x,a,z))
+            if 'hit' in item:hits[str(x['id'])]=item['hit']
+            if not 0<=a<=first<=last<z<=j['meta']['duration'] or any(not a<=t<z for t in hits.values()):
                 raise ValueError('入出点必须位于原片内并覆盖全部提示与手动命中')
-            anchor=hits.get(str(x['events'][0]['id']),x['first'])
+            anchor=hits.get(str(x['id']),first)
             if align:
                 phase=args.get('phase',m['phase']);period=60/bpm
                 t=settings['offset']+clock+anchor-a
                 shift=t-(phase+round((t-phase)/period)*period)
-                if 0<=a+shift<=min([x['first'],*hits.values()])-.18:
+                if 0<=a+shift<=min([first,*hits.values()])-.18:
                     a=round(a+shift,6)
             cuts.append(dict(id=x['id'],a=a,z=z,hits=hits,reason=item.get('reason',''),anchor=round(clock+anchor-a,5)))
             seen.add(x['id']);clock+=z-a

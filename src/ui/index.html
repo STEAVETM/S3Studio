@@ -301,7 +301,12 @@ let db={jobs:[],clips:[]},cur=null,job=null,scope=0,filter=0,whole=false,ready=f
 const pad=n=>String(n).padStart(2,'0'),tc=t=>{let ms=Math.round(1000*(t||0)),s=Math.floor(ms/1000);return (s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)+'.'+String(ms%1000).padStart(3,'0')};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const jobs=i=>jobIndex.get(i),clip=i=>clipIndex.get(i),clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
-const title=x=>x.kind==='star'?'手动标星':['','单杀','双杀','三连杀','四连杀'][x.count]||x.count+' 连杀';
+function groupEvents(x){
+ if(!x.groupIds)return x.events
+ const ids=new Set(x.groupIds)
+ return x.events.filter(e=>ids.has(e.id))
+}
+const title=x=>x.kind==='star'?'手动标星'+(x.count?' · '+x.count+' 杀':''):x.maxStreak?'共 '+x.count+' 杀':['','单杀','双杀','三连杀','四连杀'][x.count]||x.count+' 连杀';
 const delta=x=>x.gaps.length?Math.max(...x.gaps):1e9;
 const gapText=x=>x.gaps.map(g=>g.toFixed(2)).join(' / ')+(x.gaps.length?' s':'');
 const rate=()=>{let [a,b]=(job?.meta.rate||'60').split('/').map(Number);return a/(b||1)};
@@ -350,7 +355,7 @@ async function post(op,d={},message=''){
  let r=await api(op,d);if(message)toast(message);await refresh(true);return r
 }
 let customWindow=null,matchFilter=null,runningCut=null,mode='select';
-let tests=[['全部',x=>true],['连杀',x=>x.count>=2],['3K+',x=>x.count>=3],['标星',x=>x.kind==='star'],['已选',x=>x.choice.state==='keep']];
+let tests=[['全部',x=>true],['连杀',x=>(x.maxStreak??x.count)>=2],['3K+',x=>x.count>=3],['标星',x=>x.kind==='star'],['已选',x=>x.choice.state==='keep']];
 const keptFilter=tests.length-1
 function available(x){
  if(scope&&x.job!==scope||mode!=='cut'&&matchFilter!==null&&x.b!==matchFilter)return false
@@ -611,10 +616,10 @@ function describe(reset=false){
  if(reset||!['note','weapon','gameMode'].includes(document.activeElement.id))$('note').value=window.desktop?.note(cur)??c.note??''
  window.clipLabels?.current(cur)
  $('title').textContent=has?title(cur)+(cur.gaps.length?' · '+gapText(cur):'')+(cur.wipe?' · 敌方团灭':''):held?(held.kind==='kill'?'击杀点已删除 · 保留预览':'标星已删除 · 保留预览'):job?'整段原片':'等待录像';
- $('events').innerHTML=has?cur.events.map((e,i)=>'<button data-k="'+i+'" class="tight green" title="原始识别 '+tc(e.raw)+' · '+esc(e.evidence)+'">'+(cur.kind==='kill'?'K'+(i+1):'◆')+' '+tc(e.t)+'</button>').join(''):''
+ $('events').innerHTML=has?cur.events.map((e,i)=>'<button data-k="'+i+'" class="tight green" title="原始识别 '+tc(e.raw)+' · '+esc(e.evidence)+'">'+(e.k==='kill'?'K'+(cur.kind==='star'?i:i+1):'◆')+' '+tc(e.t)+'</button>').join(''):''
  $('rangeNote').textContent=has?(cur.usable?'':'请重置入出点 · ')+tc(cur.a)+' → '+tc(cur.z)+'　'+(cur.kind==='star'?'手动标星':cur.verified?'已核对提示滑入 · 绿色为提示，命中需另标':cur.events.some(e=>e.evidence==='manual')?'人工核验':'录中初标 · 停录后检查提示')+(mode==='select'&&cur.match?'　第 '+cur.match+' 局':''):'按 K 添加击杀点，右键击杀线可编辑。标星可单独添加候选。'
  if(cur?.kind==='star')$('events').insertAdjacentHTML('beforeend','<button class="removeStar" data-remove="'+cur.id+'" title="Delete">删除标星</button>')
- if(cur?.kind==='kill')for(const b of $('events').children)b.title+=' · 右键编辑击杀点'
+ if(cur)for(const b of $('events').querySelectorAll('[data-k]'))if(cur.events[+b.dataset.k].k==='kill')b.title+=' · 右键编辑击杀点'
  paintRailTicks(...range())
  paintStudio()
  clockUpdate()
@@ -628,7 +633,7 @@ function paintRailTicks(a,z){
   const pos=(t-a)/(z-a)
   marks.set(Math.round(pos*bins)*2+Number(hit),'<i'+(hit?' class="hit"':'')+' style="left:'+pos*100+'%"></i>')
  }
- for(const x of points)if(x.kind==='kill')for(const e of x.events){tick(e.t,false);if(x.hits[e.id]!==undefined)tick(x.hits[e.id],true)}
+ for(const x of points)for(const e of x.events)if(e.k==='kill'){tick(e.t,false);if(x.hits[e.id]!==undefined)tick(x.hits[e.id],true)}
  $('ticks').innerHTML=Array.from(marks.values()).join('')
 }
 function openClip(x,playNow=false,chain=false,start=x?.a||0){if(!chain)stopCut();v.pause();customWindow=null;held=null;cur=x||null;job=x?jobs(x.job):jobs(scope)||db.jobs[0]||null;whole=!x;list(true);describe(true);source(job,start,playNow,job?.status==='录制中')}
@@ -662,9 +667,11 @@ bind('reset',()=>post('edit',{a:null,z:null},'已恢复前 4 秒、后 2.2 秒�
 bind('noteBtn',()=>window.desktop.saveNote());$('note').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('noteBtn').click()}
 bind('hit',()=>{
  v.pause()
- let rows=cur.events.map((e,i)=>'<div class="task"><div class="row spread"><b>提示 '+(i+1)+'　'+tc(e.t)+'</b><span class="violet">命中 '+(cur.hits[e.id]!==undefined?tc(cur.hits[e.id]):'未标')+'</span></div><p class="soft">初标 '+tc(e.raw)+' · '+esc(e.evidence)+'</p><div class="row wrap"><button data-hit="'+e.id+'">命中设为 '+tc(v.currentTime)+'</button><button data-clear="'+e.id+'">清除命中</button>'+(i?'<button data-split="'+e.id+'">从这里拆开</button>':'')+'</div></div>').join('')
+ const splitPoints=new Set(groupEvents(cur).slice(1).map(e=>e.id))
+ let rows=cur.events.map((e,i)=>'<div class="task"><div class="row spread"><b>提示 '+(i+1)+'　'+tc(e.t)+'</b><span class="violet">命中 '+(cur.hits[e.id]!==undefined?tc(cur.hits[e.id]):'未标')+'</span></div><p class="soft">初标 '+tc(e.raw)+' · '+esc(e.evidence)+'</p><div class="row wrap"><button data-hit="'+e.id+'">命中设为 '+tc(v.currentTime)+'</button><button data-clear="'+e.id+'">清除命中</button>'+(splitPoints.has(e.id)?'<button data-split="'+e.id+'">从这里拆开</button>':'')+'</div></div>').join('')
  $('hitrows').innerHTML=rows+(cur.choice.split?'<button data-join="1">取消手动拆分</button>':'')
- if(cur.kind==='kill')for(const b of $('hitrows').querySelectorAll('[data-hit]')){
+ for(const b of $('hitrows').querySelectorAll('[data-hit]')){
+  if(cur.kind==='star'&&+b.dataset.hit===cur.id)continue
   const remove=document.createElement('button')
   remove.dataset.removeKill=b.dataset.hit;remove.textContent='删除击杀点'
   b.parentElement.append(remove)
@@ -786,7 +793,7 @@ function status(){
  const clockJob=db.jobs.find(x=>x.eta)
  $('manage').title=clockJob?clockJob.name+' · '+clockJob.eta.stage+' · '+taskEta(clockJob.eta):counts||'分析与入库'
  if($('taskCounts').textContent!==counts)$('taskCounts').textContent=counts
- $('summary').textContent=j?(j.status+' · '+tc(j.progress)+' · '+j.num+' 组'+(j.eta?' · '+taskEta(j.eta,true):'')):(db.jobs.length+' 份录像　'+db.clips.length+' 组　'+db.clips.reduce((n,x)=>n+x.count,0)+' 次击倒')
+ $('summary').textContent=j?(j.status+' · '+tc(j.progress)+' · '+j.num+' 组'+(j.eta?' · '+taskEta(j.eta,true):'')):(db.jobs.length+' 份录像　'+db.clips.length+' 组　'+db.clips.reduce((n,x)=>n+(x.kind==='kill'?(x.groupIds?.length??x.count):0),0)+' 次击倒')
  $('export').textContent='导出序列'+(n?' · '+n:'');$('export').disabled=!n;
  $('allOut').disabled=!job||job.status!=='已完成';$('liveStar').disabled=!running.length;
  $('liveReplay').hidden=!running.length;
@@ -833,8 +840,8 @@ async function refresh(force=false,reset=false){
   revision=data.rev;cur=cur?clip(cur.id):null;job=job?jobs(job.id):null;
   if(!reset&&old?.kind==='star'&&!cur&&job?.id===old.job)held={id:old.id,job:old.job,a:old.a,z:old.z}
   if(!reset&&job&&old?.kind==='kill'&&job.id===old.job&&!cur){
-   const ids=new Set(old.events.map(e=>e.id))
-   cur=jobClips.get(job.id)?.find(x=>x.kind==='kill'&&x.events.some(e=>ids.has(e.id)))||null
+   const ids=new Set(groupEvents(old).map(e=>e.id))
+   cur=jobClips.get(job.id)?.find(x=>x.kind==='kill'&&groupEvents(x).some(e=>ids.has(e.id)))||null
    if(!cur)held={id:old.id,job:old.job,a:old.a,z:old.z,kind:'kill'}
   }
   if(held&&job?.id===held.job&&clip(held.id)){cur=clip(held.id);held=null}

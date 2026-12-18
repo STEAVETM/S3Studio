@@ -41,6 +41,10 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve().parent) as temp
              '已完成',meta['duration'],json.dumps(meta),'')
     db.event(1,'session_start',1,b=1)
     eid = db.event(1,'kill',10,b=1,ev='slide')
+    # The first save includes the next group. Trimming exactly to the
+    # marker must drop it on the next save and after cross-project import.
+    split_marker = db.event(1,'kill',12.75,b=1,ev='slide')
+    db.save(split_marker,split=True)
     db.event(1,'session_end',15,b=1)
     db.save(eid,state='keep',a=8,z=13,note='预判',hits={str(eid):9.9})
     db.setpref('sequence',[eid])
@@ -63,6 +67,8 @@ with tempfile.TemporaryDirectory(dir=Path(sys.argv[1]).resolve().parent) as temp
     old = shared_catalog.search({'kind':'savedPick'})['items'][0]
     assert old['path']==original['path'] and old['source']==original['id']
     assert old['a']==8 and old['z']==13 and set(old['tags'])=={'中刷','区域'}
+    assert old['selection']['count']==2
+    assert [e['t'] for e in old['selection']['events']]==[10,12.75]
     shared_catalog.tag(old['id'],old['revision'],old['tags']+['精选'])
     db.save(eid,note='预判冰壶',z=12.75)
     reject(public_media.run,db,'publishPicks',args)

@@ -46,11 +46,13 @@ def save_picks(db,a,allowed,agent):
                 raise ValueError('请等待录像完成分析 · '+j['name'])
             if not x['usable'] or x['z']-x['a']<1/30-1e-6 or x['z']>j['meta']['duration']+.000001:
                 raise ValueError('请先校对片段入出点 · '+j['name'])
-            kind='标星' if x['kind']=='star' else str(x['count'])+'K'
+            kind=('标星' + (' · '+str(x['count'])+'K' if x['count'] else '')) if x['kind']=='star' else str(x['count'])+'K'
             source_stamp=(j['meta'].get('archive') or {}).get('sourceStamp') or j['stamp']
             key=catalog.revision([getattr(db,'project_id',str(db.home)),j['id'],source_stamp,x['id']])[:32]
             events=[dict(t=e['t'],raw=e['raw'],evidence=e['evidence'],pts=e['pts'],
                          hit=x['hits'].get(str(e['id']))) for e in x['events']]
+            if x['kind']=='star' and x['count']:
+                for ev,source in zip(events,x['events']):ev['k']=source['k']
             info=dict(order=number,kind=x['kind'],count=x['count'],match=x['match'],wipe=x['wipe'],
                       weapon=x['weapon'],gameMode=x['gameMode'],note=x['choice'].get('note',''),events=events)
             name=f"{number:02d} · {kind} · {Path(j['name']).stem}"[:160]
