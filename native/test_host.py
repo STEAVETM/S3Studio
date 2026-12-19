@@ -11,7 +11,7 @@ import urllib.request
 
 
 def check(stage):
-    root = Path(__file__).resolve().parents[2] / 'work' / 'v2027' / 'native'
+    root = Path(__file__).resolve().parents[2] / 'work' / 'v2028' / 'native'
     root.mkdir(parents=True, exist_ok=True)
     test = Path(tempfile.mkdtemp(prefix='原生 ', dir=root))
     exe = stage / 'S3Studio2.exe'

@@ -614,7 +614,13 @@ class Library:
         duration=0 if pipe else self.job(i)['meta'].get('duration') or 0
         hints=self.feed_hints[i]=[]
         cmd=[str(DENO),'run','--no-prompt','--cached-only','--allow-read','--allow-env','--allow-ffi','--allow-run='+str(FF),'--allow-sys','markers.ts','pipe:0' if pipe else str(p)]
-        env=dict(os.environ,S3SI_FFMPEG=str(FF),DENO_DIR=str(self.home/'deno'),S3SI_ORT_THREADS='2')
+        # Without Node on PATH, Deno may hard-link its executable into DENO_DIR.
+        # Share only the runtime cache across scans, never put it in a project.
+        cache=(environment.home()/'Cache'/'deno-2.9.9').resolve()
+        if cache.is_relative_to(self.home) or cache.is_relative_to(self.home.parent/'AutoSave'):
+            raise ValueError('请将分析器缓存目录设置在工程数据目录之外')
+        disk_guard.check(cache)
+        env=dict(os.environ,S3SI_FFMPEG=str(FF),DENO_DIR=str(cache),DENO_NO_UPDATE_CHECK='1',S3SI_ORT_THREADS='2')
         proc=subprocess.Popen(cmd,cwd=ENGINE,env=env,stdin=subprocess.PIPE if pipe else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         self.running[i]=proc
         if self.stop(i) and proc.poll() is None:proc.terminate()

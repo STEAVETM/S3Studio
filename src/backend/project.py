@@ -140,6 +140,35 @@ def _lock(path, new):
             raise ValueError('工程已被占用，请先关闭其他窗口或后台工程') from e
         raise
 
+# Pinned Windows runtime shipped through 2.0.27. This must not follow future
+# runtime upgrades: the old hard link can outlive its original installation.
+_LEGACY_DENO_SHA256 = '0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88'
+
+def _retire_deno_link(home):
+    """Drop only the verified, disposable old node shim under the project lock."""
+    if os.name != 'nt':
+        return
+    folder = home
+    for name in ('deno', 'node_compat_bin'):
+        folder = folder / name
+        if _check(folder, directory=True, optional=True) is None:
+            return
+    shim = folder / 'node.exe'
+    try:
+        s = shim.lstat()
+    except FileNotFoundError:
+        return
+    if (not stat.S_ISREG(s.st_mode) or s.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or s.st_nlink < 2 or s.st_size != 101419296):
+        return
+    with shim.open('rb') as f:
+        if (not os.path.samestat(s, os.fstat(f.fileno()))
+                or hashlib.file_digest(f, 'sha256').hexdigest() != _LEGACY_DENO_SHA256):
+            return
+    current = shim.lstat()
+    if os.path.samestat(s, current) and current.st_nlink > 1:
+        shim.unlink()
+
 def _tree(root):
     """Reject existing redirections, including SQLite sidecars and cached outputs."""
     _check(root, directory=True)
@@ -341,6 +370,7 @@ class Project:
         self._doc = _read(self.path)
         if sum(p.suffix.lower() == '.s3proj' for p in self.root.iterdir()) != 1:
             raise ValueError('同一目录只能包含一个工程清单')
+        _retire_deno_link(self.home)
         _tree(self.home)
         if _check(self.autosave, directory=True, optional=True):
             _tree(self.autosave)

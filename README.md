@@ -42,7 +42,7 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 python -B -X utf8 build.py
 ```
 
-可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。首次构建会从 NuGet 获取固定版本的 WebView2 SDK 并校验。默认在源码目录的上一级创建 `work/v2027` 和 `outputs`。安装包只包含桌面宿主、剪辑程序、识别器源码、配置、随附资源与声明。构建不需要用户工程、录屏或旧版程序。
+可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。首次构建会从 NuGet 获取固定版本的 WebView2 SDK 并校验。默认在源码目录的上一级创建 `work/v2028` 和 `outputs`。安装包只包含桌面宿主、剪辑程序、识别器源码、配置、随附资源与声明。构建不需要用户工程、录屏或旧版程序。
 
 ## 回归验证
 
