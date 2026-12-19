@@ -24,6 +24,18 @@ namespace S3Studio
             string home = Environment.GetEnvironmentVariable("S3STUDIO2_HOME");
             Assert(home == Program.Home && Path.GetFileName(home).StartsWith("S3Reserve-"));
             var saved = Settings.Load();
+            var devices = new[] {
+                new AnalysisChoice { id = "gpu:0", name = "GPU 0 · A" },
+                new AnalysisChoice { id = "gpu:1", name = "GPU 1 · B" },
+                new AnalysisChoice { id = "cpu", name = "CPU" }
+            };
+            Assert(AnalysisChoice.Resolve(devices,null)==0);
+            Assert(AnalysisChoice.Resolve(devices,"gpu:1")==1);
+            Assert(AnalysisChoice.Resolve(devices,"cpu")==2);
+            Assert(AnalysisChoice.Resolve(devices,"gpu:2")==2);
+            Assert(AnalysisChoice.Resolve(new[]{devices[2]},"gpu:0")==0);
+            Assert(!Settings.ValidDevice("gpu:01") && !Settings.ValidDevice("gpu:-1") &&
+                   !Settings.ValidDevice("gpu:1\n") && !Settings.ValidDevice("GPU 0"));
             int expected = Int32.Parse(args[0]);
             Assert(saved.diskReserveGB == expected && Settings.ReadReserve() == expected);
             const ulong gb = 1UL << 30;

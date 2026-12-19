@@ -18,6 +18,27 @@ window.S3ConfirmRemoval=(title,name,message,label='移除')=>new Promise(resolve
  box.onclose=()=>{box.remove();resolve(box.returnValue==='remove')}
  document.body.append(box);box.showModal()
 })
+window.S3Rename=(item,title,message)=>new Promise(resolve=>{
+ const box=document.createElement('dialog')
+ box.className='s3RemoveDialog s3Rename'
+ box.setAttribute('aria-labelledby','s3RenameTitle')
+ box.innerHTML='<h2 id="s3RenameTitle"></h2><form method="dialog">'+
+  '<input name="label" aria-label="显示名称" aria-describedby="s3RenameHint" maxlength="160" autocomplete="off" autofocus>'+
+  '<p id="s3RenameHint"></p><div><button type="button" data-reset>恢复原名</button>'+
+  '<button type="button" data-cancel>取消</button><button type="submit" class="strong" value="save">保存</button></div></form>'
+ box.querySelector('h2').textContent=title
+ box.querySelector('p').textContent=message
+ const field=box.querySelector('input'),save=box.querySelector('[value=save]'),reset=box.querySelector('[data-reset]')
+ const valid=()=>{save.disabled=!field.value.trim()||field.value.trim()===item.name}
+ field.value=item.name
+ field.oninput=valid
+ reset.hidden=!item.defaultName
+ reset.onclick=()=>{field.value=item.defaultName;field.select();valid()}
+ box.querySelector('[data-cancel]').onclick=()=>box.close()
+ box.onkeydown=e=>e.stopPropagation()
+ box.onclose=()=>{box.remove();resolve(box.returnValue==='save'&&!save.disabled?field.value.trim():null)}
+ valid();document.body.append(box);box.showModal();field.select()
+})
 dialog.id='sharedLibrary'
 dialog.setAttribute('aria-labelledby','shTitle')
 const paths={
@@ -443,16 +464,29 @@ ui('Rows').oncontextmenu=e=>{
  if(!item||match(item)||pending||searching||source==='selection')return
  e.preventDefault()
  const remove=!(source==='catalog'&&ui('Removed').checked)
- const menu=document.createElement('button')
- menu.popover='auto';menu.textContent=remove?'从素材库移除':'恢复到素材库'
- menu.style.cssText='position:fixed;inset:auto;margin:0;padding:8px 16px;background:#313238;color:white;border:1px solid #54565e;border-radius:7px;box-shadow:0 4px 18px #0007'
+ const menu=document.createElement('div')
+ menu.popover='auto';menu.className='shMenu'
+ menu.innerHTML=remove?'<button data-rename>重命名…</button><button>从素材库移除</button>':'<button>恢复到素材库</button>'
  dialog.appendChild(menu);menu.showPopover()
  menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-5))+'px'
  menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-menu.offsetHeight-5))+'px'
  menu.ontoggle=()=>{if(!menu.matches(':popover-open'))menu.remove()}
- menu.onclick=async()=>{
+ menu.querySelector('button').focus({preventScroll:true})
+ menu.onclick=async e=>{
+  if(!e.target.matches('button'))return
   menu.hidePopover()
   if(!discard())return
+  if(e.target.hasAttribute('data-rename')){
+   const name=await window.S3Rename(item,'重命名素材','只更改素材库中的显示名称，原文件和已导入的项目不变。')
+   if(!name||!dialog.open)return
+   return write('正在更改名称…',async()=>{
+    const saved=await shared('rename',{...reference(item),name})
+    if(picked.get(item.id)?.revision===item.revision)picked.set(item.id,saved)
+    resetPreview()
+    await reload(offset)
+    notice('素材已重命名')
+   })
+  }
   if(remove&&!await window.S3ConfirmRemoval('从素材库移除？',item.name,'原始文件、归档和已导入的工程都会保留。你可以在「已移除」中恢复此素材。'))return
   if(!dialog.open)return
   write('正在更新素材库…',async()=>{

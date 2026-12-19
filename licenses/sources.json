@@ -1,5 +1,5 @@
 {
-  "version": "2.0.29",
+  "version": "2.0.30",
   "s3si.ts": "https://github.com/spacemeowx2/s3si.ts/tree/c95cf013d507a5a8841b31770fb3718d7522b571/video-analyzer",
   "changes": [
     {
@@ -8,18 +8,53 @@
       "upstream_sha256": "a0ff748999f244ac4e57cee07ff4e1e9b1327cf79ca07b3cd4f5a348c927146e"
     },
     {
+      "file": "engine/live_next/context.ts",
+      "sha256": "6b21b08475b59bd23eeea1dba6bfa22c764ecfa8059596bbba75340e1eb5cb0c",
+      "upstream_sha256": "8ccfe41b087e94bb0270874e700ca0c2284d1f9913abc3374f8143f6eae01ba6"
+    },
+    {
       "file": "engine/live_next/feed_hint.ts",
       "sha256": "1d7ab8e54ee4293bc362c6b721027458a7ff75359f7f45e978d33f725fd1c4e2",
       "upstream_sha256": null
     },
     {
+      "file": "engine/live_next/map-reader.ts",
+      "sha256": "27e0b2a8e060041c7f52b091935d922e9b1bcf679084ec4010831da136212f75",
+      "upstream_sha256": "b4d09cd875b43dfdc83f944d3d172d0f36823ec9d8465b7ac72abbb841e25cde"
+    },
+    {
+      "file": "engine/live_next/packed.test.ts",
+      "sha256": "5c090a1f0a09e86a653aff6efd80f21794c61eb815710f7007049707d1b55b2c",
+      "upstream_sha256": null
+    },
+    {
+      "file": "engine/live_next/packed.ts",
+      "sha256": "e869650287a4d158dade5f7fb41b00372769ba419d61b47dd3272a3d76eb3eeb",
+      "upstream_sha256": null
+    },
+    {
+      "file": "engine/live_next/packed_dml.ts",
+      "sha256": "4366214d51a48e0449f9af8aed53f507ace3a358664e4fd2015e3eaa13e7b703",
+      "upstream_sha256": null
+    },
+    {
       "file": "engine/live_next/pipeline.ts",
-      "sha256": "91dd9286d1e81fb0e50b3cc90116a146c20378b41c57fdb9279b303830e0d7d5",
+      "sha256": "e94807440e93c8e099f490335294ea8b1fbdb939b114273316287a761564f755",
       "upstream_sha256": "a7c40b7d6bcef605071e5ebb5232ca234357d877c730b74b91002c75bd719307"
     },
     {
+      "file": "engine/live_next/roster.ts",
+      "sha256": "3bf4906675aef670552ec4e9b1537818641bab4d4e7846c4c72e7472542ad564",
+      "upstream_sha256": "df1e4ae9d7de8ec7b77fba25846dee140d6166123f06fe93a04d990cd900ede9"
+    },
+    {
+      "file": "engine/live_next/team.ts",
+      "sha256": "2f8a7755ab9300ae14545997598677e41b8ba75869b79cba5059cbf3c2a75789",
+      "upstream_sha256": "a3d4a91713726472a17af6b94ea52ffb5ccb1813b93cfa63aaa5e8b5cb6b7cbb"
+    },
+    {
       "file": "engine/markers.ts",
-      "sha256": "1f062b31f990427ede0c65e502be6baa9f8ca534ada99dc3c5db600a4317bc2b",
+      "sha256": "6a521b8ded86fab4d4de94101ea636cf49a990f4fbd258433c298dc2700daa80",
       "upstream_sha256": null
     }
   ],

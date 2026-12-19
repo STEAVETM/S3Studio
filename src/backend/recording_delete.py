@@ -50,18 +50,19 @@ def _picks(db,job,events):
     # The ID formula is shared with public_media.save_picks. Never infer ownership
     # from a clip's title, temporal overlap or a shared media path.
     if not db.query("SELECT 1 FROM lib.sqlite_master WHERE name='saved_picks'"):return []
-    stamp=job['meta'].get('archive',{}).get('sourceStamp') or job['stamp']
-    project=getattr(db,'project_id',str(db.home))
-    keys=['pick-'+catalog.revision([project,job['id'],stamp,e['id']])[:32] for e in events]
+    keys=['pick-'+catalog.pick_key(db,job,e['id']) for e in events]
     result=[]
     for n in range(0,len(keys),400):
         part=keys[n:n+400]
         result.extend(db.query('''SELECT i.*,p.data FROM lib.items i JOIN lib.saved_picks p
             ON p.item=i.id WHERE i.id IN ('''+','.join('?'*len(part))+') ORDER BY i.id',*part))
+    if job['meta'].get('fragment'):
+        result=[p for p in result if p['source']==job['meta'].get('archive',{}).get('id')
+                and p['original']==job['stamp']]
     return result
 
 
-def _archive(db,job,removed,picks,settings,locked):
+def _archive(db,job,removed,picks,settings,locked,*,remap_assets=False):
     a=job['meta'].get('archive',{})
     path=Path(job['path'])
     if a.get('status')!='done' or not a.get('sourcePath') or Path(a['sourcePath'])==path:
@@ -99,7 +100,7 @@ def _archive(db,job,removed,picks,settings,locked):
         origin=json.loads(other['meta']).get('archive',{}).get('sourcePath')
         if Path(other['path'])==path or origin and Path(origin)==path:
             return None,'工程中有其他录像使用这份归档，保留归档文件。'
-    if any(Path(json.loads(r['data'])['path'])==path for r in db.query('SELECT data FROM assets')):
+    if not remap_assets and any(Path(json.loads(r['data'])['path'])==path for r in db.query('SELECT data FROM assets')):
         return None,'精剪素材或历史版本引用这份归档，保留归档文件。'
     if os.name!='nt':
         return None,'系统无法按文件身份安全删除，保留归档文件。'
@@ -135,6 +136,7 @@ def _inspect(db,i,token=None,locked=False):
     settings=environment.preferences()
     proof,reason=_archive(db,job,removed,picks,settings,locked)
     name=Path(job['meta'].get('archive',{}).get('sourcePath') or job['path']).name
+    if job['meta'].get('fragment'):name=Path(job['path']).name
     summary=dict(name=name,clips=len(db.clips(i)),saved=len(picks),duplicates=len(removed)-1,
                  archive=bool(proof),reason=reason)
     state=[str(db.home),getattr(db,'project_id',None),jobs,events,picks,proof,summary,db.gap,

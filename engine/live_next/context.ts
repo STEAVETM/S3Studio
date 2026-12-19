@@ -1,3 +1,4 @@
+// Modified by S3 Studio on 2026-12-19 (GPLv3). Share calibration with packed import.
 /**
  * Deno screen-context classifier (menu / map / finish / result / HUD).
  *
@@ -88,35 +89,32 @@ function softmax(logits: Float32Array): number[] {
 }
 
 export class ContextClassifier {
-  #session: ort.InferenceSession;
-  #inputName: string;
+  #session: ort.InferenceSession | null;
   #thresholds: Record<string, number>;
 
   private constructor(
-    session: ort.InferenceSession,
-    inputName: string,
+    session: ort.InferenceSession | null,
     thresholds: Record<string, number>,
   ) {
     this.#session = session;
-    this.#inputName = inputName;
     this.#thresholds = thresholds;
   }
 
   static async create(
     modelPath: string,
     calibrationPath?: string,
+    external = false,
   ): Promise<ContextClassifier> {
     // One inference per frame at 10 Hz does not pay for ORT's default thread
     // pool (16 spinning threads on this box cost more than the model itself).
     // S3SI_CONTEXT_EP=dml moves this session to DirectML; default stays CPU.
     // S3SI_ORT_THREADS can still raise the intra-op pool for experiments.
     const ep = Deno.env.get("S3SI_CONTEXT_EP")?.trim().toLowerCase();
-    const session = await ort.InferenceSession.create(modelPath, {
+    const session = external ? null : await ort.InferenceSession.create(modelPath, {
       intraOpNumThreads: ortThreads(1),
       interOpNumThreads: 1,
       ...(ep && ep !== "cpu" ? { executionProviders: [ep, "cpu"] } : {}),
     });
-    const inputName = session.inputNames[0];
     const thresholds: Record<string, number> = {
       hud: 0.5,
       map_open: 0.5,
@@ -139,7 +137,7 @@ export class ContextClassifier {
         // Missing calibration keeps the documented defaults.
       }
     }
-    return new ContextClassifier(session, inputName, thresholds);
+    return new ContextClassifier(session, thresholds);
   }
 
   async predict(
@@ -157,9 +155,15 @@ export class ContextClassifier {
     /** Predicted top-HUD `(dx, dy)` in nominal 1920x1080 pixels. */
     offset?: LayoutOffset;
   }> {
+    if (!this.#session) {
+      // In packed mode the frame carries six logits and a two-value offset.
+      if (frame.byteLength !== 32) throw new Error("Invalid packed context");
+      const values = new Float32Array(frame.buffer, frame.byteOffset, 8);
+      return this.#classify(values.subarray(0, 6), { dx: values[6], dy: values[7] }, t);
+    }
     const input = resizeToRgbChw(frame, width, height);
     const tensor = new ort.Tensor("float32", input, [1, 3, H, W]);
-    const output = await this.#session.run({ [this.#inputName]: tensor });
+    const output = await this.#session.run({ [this.#session.inputNames[0]]: tensor });
     const logits = output[this.#session.outputNames[0]].data as Float32Array;
     // The multi-task model adds a second `offset` head; the older single-task
     // model only exposes `logits`, so the field stays optional.
@@ -172,6 +176,10 @@ export class ContextClassifier {
         offset = { dx: Number(values[0]), dy: Number(values[1]) };
       }
     }
+    return this.#classify(logits, offset, t);
+  }
+
+  #classify(logits: Float32Array, offset?: LayoutOffset, t?: number) {
     const probs = softmax(logits);
     const probabilities: Record<string, number> = {};
     let best = 0;
@@ -199,7 +207,7 @@ export class ContextClassifier {
     }
     return {
       t,
-      class: unknown ? "unknown" : cls,
+      class: unknown ? "unknown" as const : cls,
       confidence,
       unknown,
       signals,

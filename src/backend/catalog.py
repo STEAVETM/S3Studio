@@ -118,6 +118,12 @@ def migrate(db,path):
 def revision(clips):
     return hashlib.sha256(json.dumps(clips,sort_keys=True).encode()).hexdigest()
 
+def pick_key(db,job,event):
+    # The event keeps its identity even when the archive is split across jobs.
+    origin=job['meta'].get('fragment',{})
+    stamp=origin.get('sourceStamp') or job['meta'].get('archive',{}).get('sourceStamp') or job['stamp']
+    return revision([getattr(db,'project_id',str(db.home)),origin.get('job',job['id']),stamp,event])[:32]
+
 def propose(db,items,title):
     jobs,clips,seq=contents(db)
     lookup={x['id']:x for x in clips}

@@ -1,3 +1,4 @@
+// Modified by S3 Studio on 2026-12-19 (GPLv3). Optional fixed eight-plate DirectML session.
 /**
  * Map / death-screen reader, trained.
  *
@@ -22,6 +23,7 @@
 
 import { join } from "node:path";
 import * as ort from "onnxruntime-node";
+import { teamSessionOptions } from "./packed_dml.ts";
 import { ENEMY_H, ENEMY_W, MAP_H, MAP_W } from "./camera.ts";
 import type { Probs2 } from "./roster.ts";
 
@@ -144,10 +146,10 @@ export class MapScreenReader {
     this.#rows = rows;
   }
 
-  static async create(modelsDir: string): Promise<MapScreenReader> {
+  static async create(modelsDir: string, deviceId?: number): Promise<MapScreenReader> {
     // The live team path gates the map with `context.ts` (`map_open`); this
     // reader only pays for the plate/row model.
-    const options = { intraOpNumThreads: 1, interOpNumThreads: 1 };
+    const options = teamSessionOptions(deviceId);
     const rows = await ort.InferenceSession.create(
       join(modelsDir, "maprow.onnx"),
       options,

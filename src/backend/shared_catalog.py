@@ -313,15 +313,26 @@ def _with_mode(tags, current, requested, inherit):
             environment.confirm_mode(tag)
     return _tags(tags)
 
-def _from(scope):
-    files='files' if scope=='roots' else 'permitted_files'
-    return f' FROM {scope} r JOIN {files} f ON f.root=r.id JOIN items i ON i.source=f.id '
+def _has_names(c):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_names'").fetchone())
 
-_SELECT = """SELECT i.id,i.source,i.name,i.added,i.a,i.z,i.original,i.version,
+def _from(c,scope):
+    files='files' if scope=='roots' else 'permitted_files'
+    # Keep canonical names for rescan, deduplication and republishing. The
+    # optional table is created on first rename, never by a read-only search.
+    items='(SELECT *, name AS baseName FROM items)'
+    if _has_names(c):
+        items="""(SELECT t.id,t.source,t.name AS baseName,coalesce(n.name,t.name) AS name,
+                  t.added,t.a,t.z,t.original,t.version FROM items t
+                  LEFT JOIN item_names n ON n.item=t.id)"""
+    return f' FROM {scope} r JOIN {files} f ON f.root=r.id JOIN {items} i ON i.source=f.id '
+
+_SELECT = """SELECT i.id,i.source,i.name,i.baseName,i.added,i.a,i.z,i.original,i.version,
              f.path,f.kind,f.root,f.stamp,f.modified,f.bytes,f.missing,f.generation,r.path AS base"""
 
 def _item(c, row):
     result = {k: row[k] for k in ('id','source','name','added','a','z','path','kind','root','modified','bytes')}
+    if row['name']!=row['baseName']:result['defaultName']=row['baseName']
     tags = [x[0] for x in c.execute('SELECT tag FROM labels WHERE item=? ORDER BY position', (row['id'],))]
     sub = row['z'] is not None
     changed = sub and row['original'] != row['stamp']
@@ -335,7 +346,7 @@ def _item(c, row):
     return result
 
 def _read(c, ident, scope):
-    row = c.execute(_SELECT + _from(scope) + 'WHERE i.id=?', (ident,)).fetchone()
+    row = c.execute(_SELECT + _from(c,scope) + 'WHERE i.id=?', (ident,)).fetchone()
     if not row:
         raise ValueError('未找到可用的素材')
     p, root = Path(row['path']), Path(row['base'])
@@ -531,6 +542,20 @@ def publish_picks(batch, *, allowed=None):
             result['items'].append(dict(id=ident,revision=item['revision']))
         return result
 
+def rename(ident,revision,name):
+    with _open(writing=True) as c,c:
+        c.execute('BEGIN IMMEDIATE')
+        item=_read(c,ident,'roots')
+        if item['revision']!=revision:raise ValueError('素材已变化，请刷新重试')
+        default=item.get('defaultName',item['name'])
+        name=environment.media_name(name,default)
+        if name==item['name']:return item
+        c.execute('CREATE TABLE IF NOT EXISTS item_names(item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,name TEXT NOT NULL)')
+        if name==default:c.execute('DELETE FROM item_names WHERE item=?',(ident,))
+        else:c.execute('INSERT OR REPLACE INTO item_names VALUES(?,?)',(ident,name))
+        c.execute('UPDATE items SET version=? WHERE id=?',(_id(),ident))
+        return _read(c,ident,'roots')
+
 def set_removed(ident,revision,removed):
     if not isinstance(removed,bool):raise ValueError('移除状态无效')
     with _open(writing=True) as c, c:
@@ -628,7 +653,7 @@ def search(query, allowed=None):
         if _has_archives(c):
             # Keep existing ids and labelled entries. Suppress only the unlabelled
             # whole-file alias added by analysis when auto-archiving was disabled.
-            where.append("""NOT (i.z IS NULL AND i.id IN (SELECT source FROM linked_recordings)
+            where.append("""NOT (i.z IS NULL AND i.name=i.baseName AND i.id IN (SELECT source FROM linked_recordings)
                        AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.item=i.id)
                        AND EXISTS (SELECT 1 FROM recording_origins o JOIN """+
                        ('files' if allowed is None else 'permitted_files')+""" m ON m.id=o.source
@@ -647,13 +672,14 @@ def search(query, allowed=None):
             # Parent and child registrations can contain the same original.
             # Show one file, preferring a labelled entry, but retain all saved cuts.
             if any(f['parent'] and f['owner']==f['id'] for f in folders):
-                where.append("""(i.z IS NOT NULL OR i.id IN (
+                named="EXISTS(SELECT 1 FROM item_names n WHERE n.item=m.id) DESC," if _has_names(c) else ''
+                where.append(f"""(i.z IS NOT NULL OR i.id IN (
                     SELECT id FROM (SELECT m.id, row_number() OVER (
-                        PARTITION BY fold(m.path) ORDER BY m.missing,
+                        PARTITION BY fold(m.path) ORDER BY m.missing, {named}
                         EXISTS(SELECT 1 FROM labels l WHERE l.item=m.id) DESC,
                         length(d.path) DESC, m.id) AS rank
                         FROM files m JOIN roots d ON d.id=m.root) WHERE rank=1))""")
-        source = _from(scope)
+        source = _from(c,scope)
         labels = [r[0] for r in c.execute('SELECT DISTINCT l.tag' + source + ' JOIN labels l ON l.item=i.id ORDER BY l.tag')]
         filtered = source + (' WHERE ' + ' AND '.join(where) if where else '')
         total = c.execute('SELECT count(*)' + filtered, params).fetchone()[0]

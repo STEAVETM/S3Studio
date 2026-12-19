@@ -1,4 +1,4 @@
-# S3 Studio 2.0.29 第三方组件与素材声明
+# S3 Studio 2.0.30 第三方组件与素材声明
 
 ## 随附素材与字体
 
@@ -23,18 +23,25 @@ RIFE 原始参数的本地 SHA-256 为 `6615790efd627772917205db291f51cd392528a1
 
 ### 识别器修改记录
 
-基于 s3si.ts `shell-v0.10.1` 快照，提交 `c95cf013d507a5a8841b31770fb3718d7522b571`。以下为 2026-12-16 的本地版本，2026-12-17 在各文件开头补入变更标记。上游和本地文件摘要见[核验清单](licenses/sources.json)。
+基于 s3si.ts `shell-v0.10.1` 快照，提交 `c95cf013d507a5a8841b31770fb3718d7522b571`。2026-12-16 开始本地修改，2026-12-17 补入变更标记，2026-12-19 增加 GPU 导入和地图状态处理。上游和本地文件摘要见[核验清单](licenses/sources.json)。
 
 | 路径 | 变更 |
 |---|---|
 | `engine/live_next/camera.ts` | 修改画面裁切及拼接区域，接入增长中的分段 MP4 输入，按顺序预读一帧。 |
-| `engine/live_next/pipeline.ts` | 调整检测分支、战术事件和击倒提示的过滤逻辑，限制事件历史长度，增加用于原帧核验的回调。 |
-| `engine/markers.ts` | 本地新增。通过管道输出本机分析所需的事件和时间信息。 |
+| `engine/live_next/context.ts` | 导入时可接收外部场景分类结果，沿用原有校准阈值。 |
+| `engine/live_next/map-reader.ts` | 支持在指定的 GPU 上识别地图中的玩家状态。 |
+| `engine/live_next/packed_dml.ts` | 本地新增。为图标和地图识别模型配置 DirectML 设备。 |
+| `engine/live_next/packed.test.ts` | 本地新增。测试导入数据的读取和设备选择。 |
+| `engine/live_next/packed.ts` | 本地新增。读取导入时传入的场景数据和画面区域，转换为识别器使用的帧。 |
+| `engine/live_next/roster.ts` | 支持用 DirectML 一次识别八个玩家图标。 |
+| `engine/live_next/team.ts` | 允许导入时为玩家图标和地图识别选择 DirectML。 |
+| `engine/live_next/pipeline.ts` | 调整检测分支、战术事件和击倒提示的过滤逻辑，限制事件历史长度，增加用于原帧核验的回调。支持读取导入时传入的画面区域。 |
+| `engine/markers.ts` | 本地新增。通过管道输出本机分析所需的事件、时间和地图开关状态。 |
 | `engine/live_next/feed_hint.ts` | 本地新增。根据提示条底板和轮廓提出候选位置，由原帧校准逻辑进一步判断。 |
 
 ## 运行组件与分发方式
 
-2.0.29 的安装程序不附带开发源码。请从[该版本发布页](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.29)下载独立的 Source.zip，其中包含程序、识别器改动、依赖锁、编译和安装脚本。构建工具 esbuild 0.25.12 仅在生成发布资源时运行。Python 模块以 CPython 3.12 字节码发布，OpenCV 加载器改为读取编译后的配置，具体改动见源码中的 compile_modules.py。
+2.0.30 的安装程序不附带开发源码。请从[该版本发布页](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.30)下载独立的 Source.zip，其中包含程序、识别器改动、依赖锁、编译和安装脚本。构建工具 esbuild 0.25.12 仅在生成发布资源时运行。Python 模块以 CPython 3.12 字节码发布，OpenCV 加载器改为读取编译后的配置，具体改动见源码中的 compile_modules.py。
 
 命令行 FFmpeg 使用 [Gyan 9.0.2 essentials](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2)，对应 [FFmpeg 提交 946fcce07b](https://github.com/FFmpeg/FFmpeg/tree/946fcce07b)。本版附带 imageio-ffmpeg 许可，FFmpeg 构建使用 GPLv3 或更高版本。另见 [PyAV 19.1.0 源码](https://github.com/PyAV-Org/PyAV/tree/v19.1.0)、[PyAV 的 FFmpeg 构建脚本与补丁](https://github.com/PyAV-Org/pyav-ffmpeg)、[FFmpeg 9.1 源码](https://github.com/FFmpeg/FFmpeg/tree/n9.1) 和 [OpenCV 的 Windows 构建](https://github.com/opencv/opencv-python)。应用的源代码包与各第三方项目的源码及授权分别维护。
 

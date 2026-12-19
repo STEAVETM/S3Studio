@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -7,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
@@ -62,6 +64,7 @@ namespace S3Studio
         public string sharedFolder {get;set;}
         public string sharedIndex {get;set;}
         public bool autoArchive {get;set;}
+        public string analysisDevice {get;set;}
         public int diskReserveGB {get;set;}
         // Null also represents installations from before the first-launch choice.
         public bool? autoCheckUpdates {get;set;}
@@ -128,6 +131,10 @@ namespace S3Studio
                 var data=Program.Read<Dictionary<string,object>>(FileName);
                 reserve=Reserve(data);
                 data["diskReserveGB"]=reserve;
+                object device;
+                if (data.TryGetValue("analysisDevice",out device) && device!=null &&
+                    (!(device is string) || !String.IsNullOrEmpty((string)device) && !ValidDevice((string)device)))
+                    data["analysisDevice"]="cpu";
                 // Keep existing export choices once when reading pre-split preferences.
                 object legacy;
                 bool small=data.TryGetValue("profile",out legacy) && Equals(legacy,"sample");
@@ -161,12 +168,17 @@ namespace S3Studio
                 throw new IOException("请选择有效的文件夹，不能使用盘符根目录或文件。");
             return p;
         }
+        internal static bool ValidDevice(string value)
+        {
+            return value!=null && Regex.IsMatch(value,@"\A(cpu|gpu:(0|[1-9][0-9]?))\z");
+        }
         void Validate()
         {
             workspace=Location(workspace);
             sharedFolder=Location(sharedFolder);
             sharedIndex=Location(sharedIndex);
-            if (diskReserveGB<0 || diskReserveGB>1024 ||
+            if ((!String.IsNullOrEmpty(analysisDevice) && !ValidDevice(analysisDevice)) ||
+                diskReserveGB<0 || diskReserveGB>1024 ||
                 gap<.5m || gap>12 || gameGain<0 || gameGain>1 || musicGain<0 || musicGain>1 ||
                 fade<0 || fade>10 || !new[]{480,720,1080}.Contains(renderResolution) ||
                 (renderFps!=30 && renderFps!=60) ||
@@ -203,6 +215,43 @@ namespace S3Studio
         }
     }
 
+    internal sealed class AnalysisChoice
+    {
+        public string id {get;set;}
+        public string name {get;set;}
+
+        // Project Center can open this dialog without a running project server.
+        internal static AnalysisChoice[] Read()
+        {
+            var start=new ProcessStartInfo(Path.Combine(Program.Root,"runtime","python.exe"),
+                "-I -B -X utf8 environment.pyc --analysis-devices") {
+                UseShellExecute=false, WorkingDirectory=Program.Root, CreateNoWindow=true,
+                RedirectStandardOutput=true, StandardOutputEncoding=System.Text.Encoding.UTF8
+            };
+            using (var process=Process.Start(start)) {
+                var output=process.StandardOutput.ReadToEndAsync();
+                if(!process.WaitForExit(8000)) {
+                    process.Kill();
+                    throw new TimeoutException();
+                }
+                if(process.ExitCode!=0)throw new IOException();
+                var rows=new JavaScriptSerializer().Deserialize<AnalysisChoice[]>(output.GetAwaiter().GetResult());
+                if(rows==null || rows.Length==0 || rows.Any(d=>d==null || !Settings.ValidDevice(d.id) ||
+                    String.IsNullOrWhiteSpace(d.name)) || rows.Last().id!="cpu" ||
+                    rows.Select(d=>d.id).Distinct().Count()!=rows.Length)
+                    throw new InvalidDataException();
+                return rows;
+            }
+        }
+
+        internal static int Resolve(AnalysisChoice[] rows,string value)
+        {
+            if(String.IsNullOrEmpty(value))return 0;
+            int index=Array.FindIndex(rows,d=>d.id==value);
+            return index>=0?index:rows.Length-1;
+        }
+    }
+
     // Keep the native list, keyboard navigation and accessible combo box role.
     // Only the closed face is painted here, on the same surface as the text fields.
     internal sealed class PreferenceChoice : ComboBox
@@ -236,7 +285,7 @@ namespace S3Studio
         readonly float scale;
         readonly string version;
         readonly List<Control> storage=new List<Control>(), edit=new List<Control>(), weapons=new List<Control>();
-        readonly ActionButton storeTab, editTab, weaponTab, modeTab, removeWeapon;
+        readonly ActionButton storeTab, editTab, weaponTab, modeTab, analysisTab, removeWeapon;
         readonly List<Control> modes=new List<Control>();
         readonly List<CheckBox> modeBoxes=new List<CheckBox>();
         readonly List<CheckBox> presets=new List<CheckBox>();
@@ -245,7 +294,9 @@ namespace S3Studio
         readonly TextBox work, media, index;
         readonly CheckBox archive, autoUpdates;
         readonly NumericUpDown gap, game, music, fade, reserve;
-        readonly ComboBox resolution, fps, mask;
+        readonly ComboBox resolution, fps, mask, device;
+        AnalysisChoice[] devices;
+        string savedDevice;
         string error="";
         bool second, weaponPage, gamePage;
         public Preferences()
@@ -266,10 +317,15 @@ namespace S3Studio
             editTab=Tab("剪辑与输出","settings",133,()=>Page(true));
             weaponTab=Tab("武器标签","tag",180,()=>PageMode(false,true));
             modeTab=Tab("模式标签","modes",227,()=>ShowPage(false,false,true));
+            analysisTab=Tab("导入分析","settings",274,()=>ShowPage(false,false,false,true));
             autoUpdates=Field(new CheckBox {Text="自动检查更新",UseVisualStyleBackColor=false,
                 AccessibleDescription="启动时在后台检查，每 24 小时最多成功检查一次，不自动下载。"},
-                null,"自动检查更新",31,306,147);
-            Tab("检查更新","update",378,()=>UpdateDialog.Check(this,scale));
+                null,"自动检查更新",31,325,147);
+            Tab("检查更新","update",391,()=>UpdateDialog.Check(this,scale));
+            device=Choice(137,new[]{"正在读取设备…"},"导入分析设备",true);
+            device.AccessibleDescription="仅影响保存后启动的离线分析。";
+            device.Enabled=false;
+            device.SelectedIndex=0;
             work=Folder(118,"新工程保存位置");
             media=Folder(193,"素材库默认目录");
             archive=Field(new CheckBox{Text="自动归档分析用的原录像",UseVisualStyleBackColor=false},
@@ -387,9 +443,9 @@ namespace S3Studio
             state(input,EventArgs.Empty);
             return input;
         }
-        ComboBox Choice(int y,string[] values,string label)
+        ComboBox Choice(int y,string[] values,string label,bool analysis=false)
         {
-            var box=Field(new PreferenceChoice(scale),edit,label,535,y,270);
+            var box=Field(new PreferenceChoice(scale),analysis?null:edit,label,analysis?232:535,y,analysis?572:270);
             box.Top=P(y)+(P(38)-box.Height)/2;
             box.Items.AddRange(values);
             box.DrawItem+=delegate(object unused,DrawItemEventArgs e){
@@ -397,10 +453,29 @@ namespace S3Studio
                 bool picked=(e.State&DrawItemState.Selected)!=0 && box.DroppedDown;
                 using(var b=new SolidBrush(picked?Art.Dark:Art.Panel))e.Graphics.FillRectangle(b,e.Bounds);
                 var rect=e.Bounds;rect.X+=P(6);
-                TextRenderer.DrawText(e.Graphics,values[e.Index],box.Font,rect,picked?Art.Blue:Art.Text,
-                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(e.Graphics,box.Items[e.Index].ToString(),box.Font,rect,picked?Art.Blue:Art.Text,
+                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
             };
             return box;
+        }
+        protected override async void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            try {
+                var choices=await Task.Run(()=>AnalysisChoice.Read());
+                if(IsDisposed || Disposing)return;
+                devices=choices;
+                device.Items.Clear();
+                device.Items.AddRange(devices.Select(d=>d.name).ToArray());
+                device.SelectedIndex=AnalysisChoice.Resolve(devices,savedDevice);
+                device.Enabled=true;
+            } catch {
+                if(IsDisposed || Disposing)return;
+                devices=null;
+                device.Items.Clear();
+                device.Items.Add("未能读取设备，保留原设置。请重新打开首选项。");
+                device.SelectedIndex=0;
+            }
         }
         void AddWeapon()
         {
@@ -438,10 +513,12 @@ namespace S3Studio
         {
             foreach(var b in modeBoxes)b.Checked=value;
         }
-        void ShowPage(bool choose,bool labels,bool gameModes)
+        void ShowPage(bool choose,bool labels,bool gameModes,bool analysis=false)
         {
             second=choose;weaponPage=labels;gamePage=gameModes;
-            storeTab.Selected=!choose&&!labels&&!gameModes;
+            storeTab.Selected=!choose&&!labels&&!gameModes&&!analysis;
+            analysisTab.Selected=analysis;
+            device.Visible=analysis;
             editTab.Selected=choose; weaponTab.Selected=labels; modeTab.Selected=gameModes;
             foreach(var c in storage)c.Visible=storeTab.Selected;
             foreach(var c in edit)c.Visible=choose;
@@ -454,6 +531,8 @@ namespace S3Studio
         {
             work.Text=p.workspace; media.Text=p.sharedFolder; index.Text=p.sharedIndex;
             archive.Checked=p.autoArchive;
+            savedDevice=p.analysisDevice;
+            if(devices!=null)device.SelectedIndex=AnalysisChoice.Resolve(devices,savedDevice);
             reserve.Value=p.diskReserveGB;
             autoUpdates.Checked=p.autoCheckUpdates==true;
             gap.Value=p.gap; music.Value=p.musicGain*100; game.Value=p.gameGain*100; fade.Value=p.fade;
@@ -472,7 +551,10 @@ namespace S3Studio
             try {
                 if(reserve.Value!=Decimal.Truncate(reserve.Value))
                     throw new IOException("磁盘空间红线须为 0 至 1024 之间的整数。");
+                if(devices!=null && (device.SelectedIndex<0 || device.SelectedIndex>=devices.Length))
+                    throw new IOException("请选择可用的导入分析设备。");
                 var p=new Settings {workspace=work.Text,sharedFolder=media.Text,sharedIndex=index.Text,autoArchive=archive.Checked,
+                    analysisDevice=devices==null?savedDevice:devices[device.SelectedIndex].id,
                     autoCheckUpdates=autoUpdates.Checked,diskReserveGB=(int)reserve.Value,
                     customWeapons=custom.Items.Cast<string>().ToArray(),
                     enabledModes=modeBoxes.Where(b=>b.Checked).Select(b=>b.Text).ToArray(),
@@ -494,14 +576,19 @@ namespace S3Studio
             using (var brush=new SolidBrush(Art.Panel))g.FillRectangle(brush,0,0,190,512);
             using (var pen=new Pen(Art.Border)){g.DrawLine(pen,190,0,190,512);g.DrawLine(pen,220,427,816,427);}
             Art.Label(g,"首选项",24,25,148,40,23,Art.Text,true);
-            Art.Label(g,"启动时检查，每天一次",31,336,152,19,12,Art.Subtle);
-            Art.Label(g,"不会自动下载",31,355,152,19,12,Art.Subtle);
-            Art.Label(g,gamePage?"模式标签":weaponPage?"武器标签":second?"剪辑与输出":"存储位置",219,24,590,36,21,Art.Text,true);
-            Art.Label(g,gamePage?"勾选的标签会出现在「模式待确认」中。取消勾选不会更改已有标注，仍可用于筛选。":
+            Art.Label(g,"启动时检查，每天一次",31,353,152,19,12,Art.Subtle);
+            Art.Label(g,"不会自动下载",31,371,152,19,12,Art.Subtle);
+            Art.Label(g,analysisTab.Selected?"导入分析":gamePage?"模式标签":weaponPage?"武器标签":second?"剪辑与输出":"存储位置",219,24,590,36,21,Art.Text,true);
+            Art.Label(g,analysisTab.Selected?"仅影响保存后启动的离线分析。正在进行的任务和实时录制不受影响。":
+                gamePage?"勾选的标签会出现在「模式待确认」中。取消勾选不会更改已有标注，仍可用于筛选。":
                 weaponPage?"勾选的标签会出现在「武器待确认」中。取消勾选或删除后，已有标注仍可筛选。":
                 second?"连杀间隔适用于跟随首选项的工程。音量和淡化用于新建工程。":
                 "这些路径用于当前 Windows 账户。修改后，已有工程与原文件保留在原处。",220,59,598,24,13,Art.Subtle);
-            if(gamePage){
+            if(analysisTab.Selected){
+                Art.Label(g,"导入分析设备",220,102,596,26,14,Art.Text,true);
+                Art.Field(g,220,137,596,38,device);
+                Art.Label(g,"默认使用 GPU 0。所选显卡不可用时，改用 CPU 分析。",220,184,596,24,13,Art.Subtle);
+            }else if(gamePage){
                 Art.Label(g,"可选模式",220,93,294,26,14,Art.Text,true);
                 Art.Box(g,220,129,596,118,7,Art.Panel,Art.Border);
                 Art.Label(g,"默认全部启用。",397,263,400,38,13,Art.Subtle);

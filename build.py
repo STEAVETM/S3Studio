@@ -13,10 +13,10 @@ import subprocess
 
 SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
-WORK = ROOT / 'work/v2029'
+WORK = ROOT / 'work/v2030'
 BUILD = WORK / 'public'
 STAGE = BUILD / 'stage'
-OUTPUT = ROOT / 'outputs/S3Studio-2.0.29-Lite-Windows-x64.exe'
+OUTPUT = ROOT / 'outputs/S3Studio-2.0.30-Lite-Windows-x64.exe'
 NATIVE = {
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll', 'WebView2.LICENSE.txt', 'WebView2.NOTICE.txt',
@@ -40,9 +40,11 @@ REQUIRED = {
     *HASHES, *RUNTIME_LISTS, 'LICENSE', 'THIRD_PARTY.md', 'rnnoise.LICENSE.txt',
     'README.md', 'CHANGELOG.md', 'docs/使用说明.md', 'docs/剪辑工作流.md', 'docs/MCP接入.md',
     'app.py', 'library_host.py', 'mcp_server.py', 'index.html', 'library.html',
+    'analysis_devices.py', 'fast_scan.py', 'occlusion.py',
     'cover.py', 'cover.css', 'cover.js', 'shortcuts.js', 'preview_fx.js',
     'movie_output.py', 'output_lock.py', 'disk_guard.py', 'preview_cache.py', 'preview_load.css', 'preview_load.js', 'preview_reader.js', 'preview.js',
     'engine/markers.ts', 'engine/live_next/feed_hint.ts', 'engine/zh-hud.npy',
+    'engine/live_next/packed.ts', 'engine/live_next/packed_dml.ts',
     'engine/package-lock.json', 'engine/package.json', 'engine/deno.json', 'engine/LICENSE',
     'engine/live_next/models.ts', 'engine/detect/models/context_small_calibration.json',
     'engine/models_b4/realtime.json', 'engine/temporal/models/hmm.json',

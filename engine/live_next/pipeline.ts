@@ -1,4 +1,4 @@
-// Modified by S3 Studio on 2026-12-16, notice added 2026-12-17.
+// Modified by S3 Studio on 2026-12-19. Optional marker-only packed input.
 // Based on spacemeowx2/s3si.ts c95cf013d507a5a8841b31770fb3718d7522b571 (GPLv3).
 // Local feed callback, bounded event history and reduced detector/event set.
 /**
@@ -17,6 +17,8 @@
  */
 
 import { ContextClassifier, type Signals } from "./context.ts";
+import { readPackedFrames } from "./packed.ts";
+import { packedDevice } from "./packed_dml.ts";
 import {
   type CameraFrame,
   type CameraOptions,
@@ -65,6 +67,8 @@ import {
 import { TeamLedger, type TeamState } from "./team.ts";
 
 export type PipelineOptions = CameraOptions & {
+  /** Only the marker sink omits objective and rotation OCR. */
+  markerInput?: "standard" | "packed";
   /** Bound decoder state when the caller stores the full event log externally. */
   eventHistoryLimit?: number;
   models: string;
@@ -443,12 +447,16 @@ export class LivePipeline {
 
   static async create(opts: PipelineOptions): Promise<LivePipeline> {
     const log = opts.log ?? (() => undefined);
+    const packed = opts.markerInput === "packed";
+    const deviceId = packed
+      ? packedDevice(Deno.env.get("S3SI_PACKED_DML"), Deno.env.get("S3SI_PACKED_DEVICE"))
+      : undefined;
     const [context, ocr, team, assist, enemyReader] = await Promise.all(
       [
-        ContextClassifier.create(opts.contextModel, opts.contextCalibration),
+        ContextClassifier.create(opts.contextModel, opts.contextCalibration, packed),
         SplatoonOCR.create(opts.recognitionModels, { uiLang: opts.uiLang }),
         opts.teamModels
-          ? TeamLedger.create(opts.teamModels)
+          ? TeamLedger.create(opts.teamModels, { deviceId })
           : Promise.resolve(null),
         AssistYoloDetector.create({
           modelPath: opts.assistModel ??
@@ -479,9 +487,11 @@ export class LivePipeline {
     if (opts.specialHud !== false) {
       pipeline.#special = new SpecialHudTracker();
     }
-    pipeline.#objective = new ObjectiveScoreReader(
-      (crop) => ocr.recognizeLine(crop, { pad: 2 }),
-    );
+    if (!opts.markerInput) {
+      pipeline.#objective = new ObjectiveScoreReader(
+        (crop) => ocr.recognizeLine(crop, { pad: 2 }),
+      );
+    }
     pipeline.#assist = assist;
     pipeline.#enemyReader = enemyReader;
     return pipeline;
@@ -626,7 +636,7 @@ export class LivePipeline {
     // The lobby / VS / result screens name the current Anarchy rotation rule.
     // Latch it before the first HUD frame so Rainmaker/Clam/Zones do not have
     // to be inferred from the tiny in-battle icon.
-    await this.#readModeHint(frame, prediction);
+    if (!this.#opts.markerInput) await this.#readModeHint(frame, prediction);
 
     // Ranked objective counters.  A readable battle timer proves the HUD is
     // up even when the context classifier abstains; the X-map, Finish banner,
@@ -1497,16 +1507,17 @@ export class LivePipeline {
     if (!this.#opts.file && this.#liveClockOriginMs === null) {
       this.#liveClockOriginMs = performance.now();
     }
-    for await (
-      const frame of readCameraFrames({
+    const frames = this.#opts.markerInput === "packed"
+      ? readPackedFrames(Deno.stdin, this.#opts.start, this.#opts.fps)
+      : readCameraFrames({
         ...this.#opts,
         includeTeam: Boolean(this.#opts.teamModels),
         includeHi: this.#opts.specialHud !== false,
         layoutOffset: this.#opts.layoutOffset,
         clockOriginMs: this.#liveClockOriginMs ?? undefined,
         captureDrops: this.#captureDrops,
-      })
-    ) {
+      });
+    for await (const frame of frames) {
       if (!this.#startWall) {
         this.#startWall = performance.now();
         this.#startT = frame.t;

@@ -4,10 +4,10 @@ from pathlib import Path
 import disk_guard
 from fractions import Fraction
 from collections import defaultdict,deque
-import catalog,environment
+import catalog,environment,analysis_devices,fast_scan
 from runtime_assets import deno_entry
-from refine import ROOT,describe,refine,slides,align
-from task_eta import Estimate
+from refine import ROOT,describe,refine,slides,align,Recovery
+from task_eta import Estimate,AnalysisEstimate,analysis_steps
 ENGINE=ROOT/'engine'
 DENO=ENGINE/'node_modules/@deno/win32-x64/deno.exe'
 FF=ROOT/'bin/ffmpeg.exe'
@@ -136,7 +136,12 @@ class Library:
         self.running={};self.metrics={};self.generation=0;self.catalog=0;self.onkill=lambda *a:None
         self.rescans={}
         self.estimates={}
+        self.timing_history={}
         self.feed_hints={}
+        self.map_spans={}
+        self.fragment_lock=threading.Lock()
+        self.fragment_index=None
+        self.fragment_status=None
         self.supplements={}  # job -> state to restore on cancellation or error
         self.notice='';self.obs={};self.hotkey=False
         self.directory=Path(self.pref('directory',str(Path.home()/'Videos')))
@@ -190,9 +195,46 @@ class Library:
     def timing(self,i,stage,fraction):
         with self.guard:
             timer=self.estimates.get(i)
+            if isinstance(timer,AnalysisEstimate):
+                timer.advance(stage,fraction)
+                return
             if not timer or timer.stage!=stage or fraction==0 and timer.value>0:
                 timer=self.estimates[i]=Estimate(stage)
             timer.advance(fraction)
+    def _plan(self,i,meta,*,archive=None,scan=None,backfill=False,supplement=False):
+        passes=size=0
+        settings=environment.preferences()
+        if archive is not None and settings['autoArchive']:
+            passes=1 if archive.is_relative_to(Path(settings['sharedFolder'])) else 2
+            size=archive.stat().st_size
+        try:fps=float(Fraction(meta.get('rate','60')))
+        except (TypeError,ValueError,ZeroDivisionError):fps=60.
+        profile=(scan,meta.get('analysisDevice'),meta.get('height'),round(fps))
+        steps=analysis_steps(meta.get('duration',0),archive_passes=passes,size=size,
+                             scan=scan,calibrate=not backfill,supplement=supplement,fps=fps)
+        with self.guard:
+            timer=self.estimates.get(i)
+            if isinstance(timer,AnalysisEstimate):
+                timer.profile=profile
+                timer.plan(steps)
+            else:self.estimates[i]=AnalysisEstimate(steps,self.timing_history,profile)
+    @staticmethod
+    def recording_name(job):
+        meta=job['meta']
+        original=meta.get('archive',{}).get('sourcePath')
+        return Path(job['path'] if meta.get('fragment') else original or job['path']).name
+    def rename_recording(self,i,name,previous):
+        with self.guard:
+            if not self.query('select id from files where id=?',i):raise ValueError('未找到对应录像')
+            job=self.job(i)
+            meta=job['meta']
+            default=self.recording_name(job)
+            if previous!=meta.get('displayName',default):raise ValueError('录像名称已变化，请刷新后重试')
+            name=environment.media_name(name,default)
+            if name==default:meta.pop('displayName',None)
+            else:meta['displayName']=name
+            self.update(i,meta=meta)
+            return dict(job=i,name=name)
     def jobs_list(self):
         l=self.query("select * from files order by id desc")
         hidden=self._duplicate_failures(l)
@@ -200,8 +242,11 @@ class Library:
         for r in l:
             if r['id'] in hidden:continue
             r['meta']=json.loads(r['meta'])
-            original=r['meta'].get('archive',{}).get('sourcePath')
-            r['name']=Path(original or r['path']).name
+            # Per-scan evidence is only needed when reopening the detector.
+            for key in ('mapSpans','unmatchedFeed','recoveredPts'):r['meta'].pop(key,None)
+            default=self.recording_name(r)
+            r['name']=r['meta'].get('displayName',default)
+            if r['name']!=default:r['defaultName']=default
             r['metric']=self.metrics.get(r['id'],{})
             r['eta']=self.estimate(r['id'])
             r['canSupplement']=self.can_supplement(r)
@@ -330,11 +375,17 @@ class Library:
         duration=job['meta']['duration']
         if writing(p) or fingerprint(p)!=job['stamp']:raise ValueError('原录像已变化，请重新导入')
         self.update(i,status='校准中')
-        self.timing(i,'补扫击倒',0)
-        peaks=[peak for peak in slides(p,0,duration,lambda:self.stop(i),
-                lambda t:self.timing(i,'补扫击倒',t/duration)) if peak[2]>=.82]
+        self._plan(i,job['meta'],supplement=True)
+        raw=job['meta'].get('unmatchedFeed',[])+[r['raw'] for r in self.query(
+            "select raw from events where job=? and k in ('kill','removed_kill','rejected') and evidence!='manual'",i)]
+        recovery=Recovery()
+        observed=slides(p,0,duration,lambda:self.stop(i),
+                lambda t:self.timing(i,'补扫击倒',t/duration),recovery=recovery if raw else None)
+        additions=recovery.recover(raw,observed,job['meta'].get('mapSpans',[]))
+        peaks=sorted(peak for peak in observed+additions if peak[2]>=.82)
         if self.stop(i):raise InterruptedError()
         if writing(p) or fingerprint(p)!=job['stamp']:raise ValueError('补扫期间录像已改变')
+        self.timing(i,'写入结果',0)
         with catalog.atomic(self):
             if self.stop(i):raise InterruptedError()
             # One-to-one matching protects edits without merging two adjacent notifications.
@@ -348,6 +399,7 @@ class Library:
                 if n not in known:self.event(i,'kill',t,ev='slide',pts=pts)
             if self.stop(i):raise InterruptedError()
             meta=self.job(i)['meta']
+            meta['recoveredPts']=sorted(set(meta.get('recoveredPts',[]))|{p[1] for p in additions})
             meta['checked']=self.query("select count(*) as n from events where job=? and k='kill' and evidence='slide'",i)[0]['n']
             self.update(i,status='已完成',progress=duration,error='',meta=meta)
             self.estimates.pop(i,None)
@@ -465,7 +517,9 @@ class Library:
                 self.notice='原片归档未完成 · '+str(exc)[:140]
                 self.log(i,traceback.format_exc())
             finally:
-                with self.guard:self.archive_pending.discard(i)
+                with self.guard:
+                    self.archive_pending.discard(i)
+                    if i is not None:self.estimates.pop(i,None)
                 self.archive_queue.task_done()
     def _archive(self,i,p,stamp,*,backfill=False):
         """Publish the verified reference in one update. Never copy under db.guard."""
@@ -473,7 +527,6 @@ class Library:
         if stop():raise InterruptedError()
         def store(record,**changes):
             with self.guard:
-                if record.get('status')!='copying':self.estimates.pop(i,None)
                 meta=self.job(i)['meta']
                 meta['archive']=record
                 self.update(i,meta=meta,**changes)
@@ -481,6 +534,7 @@ class Library:
         store(dict(original,status='copying'))
         try:
             import managed_media
+            if backfill:self._plan(i,self.job(i)['meta'],archive=p,backfill=True)
             if (p.suffix.lower() not in MEDIA or not p.is_absolute() or p.resolve(strict=True)!=p
                     or writing(p) or fingerprint(p)!=stamp):
                 raise ValueError('原录像已改变或仍在写入，请核对来源')
@@ -566,6 +620,7 @@ class Library:
     def _interrupted(self,i,status,error):
         with self.guard:
             self.feed_hints.pop(i,None)
+            self.map_spans.pop(i,None)
             self.estimates.pop(i,None)
             if i in self.supplements:
                 previous=self.supplements.pop(i)
@@ -611,17 +666,25 @@ class Library:
         finally:
             try:proc.stdin.close()
             except OSError:pass
-    def scan(self,i,p,pipe):
-        duration=0 if pipe else self.job(i)['meta'].get('duration') or 0
-        hints=self.feed_hints[i]=[]
-        cmd=[str(DENO),'run','--no-prompt','--cached-only','--no-lock','--allow-read','--allow-env','--allow-ffi','--allow-run='+str(FF),'--allow-sys',*deno_entry('markers','markers.ts'),'pipe:0' if pipe else str(p)]
+    def _engine(self,packed=False):
+        cmd=[str(DENO),'run','--no-prompt','--cached-only','--no-lock','--allow-read','--allow-env','--allow-ffi','--allow-sys']
+        if not packed:cmd.append('--allow-run='+str(FF))
+        cmd.extend(deno_entry('markers','markers.ts'))
         # Without Node on PATH, Deno may hard-link its executable into DENO_DIR.
         # Share only the runtime cache across scans, never put it in a project.
         cache=(environment.home()/'Cache'/'deno-2.9.9').resolve()
         if cache.is_relative_to(self.home) or cache.is_relative_to(self.home.parent/'AutoSave'):
             raise ValueError('请将分析器缓存目录设置在工程数据目录之外')
         disk_guard.check(cache)
-        env=dict(os.environ,S3SI_FFMPEG=str(FF),DENO_DIR=str(cache),DENO_NO_UPDATE_CHECK='1',S3SI_ORT_THREADS='2')
+        env=dict(os.environ,S3SI_FFMPEG=str(FF),DENO_DIR=str(cache),DENO_NO_UPDATE_CHECK='1',S3SI_ORT_THREADS='2',S3SI_CONTEXT_EP='cpu')
+        return cmd,env
+    def scan(self,i,p,pipe):
+        duration=0 if pipe else self.job(i)['meta'].get('duration') or 0
+        hints=self.feed_hints[i]=[]
+        maps=self.map_spans[i]=[]
+        opened=None
+        cmd,env=self._engine()
+        cmd.append('pipe:0' if pipe else str(p))
         proc=subprocess.Popen(cmd,cwd=ENGINE,env=env,stdin=subprocess.PIPE if pipe else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         self.running[i]=proc
         if self.stop(i) and proc.poll() is None:proc.terminate()
@@ -635,6 +698,11 @@ class Library:
                 if rec.get('done') is True:done=True;break
                 now=rec['t'];self.metrics[i]=dict(fps=rec.get('fps',0),stream=pipe)
                 if rec.get('hint'):hints.append(now)
+                if rec.get('inMap'):
+                    if opened is None:opened=now
+                elif opened is not None:
+                    maps.append((opened,now))
+                    opened=None
                 if duration:self.timing(i,'识别',now/duration)
                 self.update(i,progress=now)
                 for e in rec['events']:
@@ -676,7 +744,9 @@ class Library:
         with self.guard:
             current=self.job(i)['meta']
             merged=dict(meta)
-            for key in ('weapons','modes','archive'):
+            merged.pop('displayName',None)
+            if 'displayName' in current:merged['displayName']=current['displayName']
+            for key in ('weapons','modes','archive','fragment'):
                 if key in current:merged[key]=current[key]
             self.update(i,meta=merged,**fields)
     def _wait_final(self,i,p):
@@ -696,6 +766,67 @@ class Library:
                     return fingerprint(p)
             self.stopping.wait(.2)
         raise InterruptedError()
+    def _offline(self,i,p,meta):
+        duration=meta['duration']
+        selected=meta.get('analysisDevice') or environment.preferences()['analysisDevice']
+        meta['analysisDevice']=selected
+        self.timing(i,'识别',0)
+        def identify(adapter):
+            label='GPU '+selected[4:] if adapter else 'CPU'
+            meta['analysis']=dict(device=adapter.name if adapter else 'CPU',label=label)
+            self._analysis_update(i,meta)
+            return label
+        if fast_scan.eligible(meta):
+            cmd,env=self._engine(packed=True)
+            adapter=analysis_devices.adapter_for(selected)
+            def attach(proc):self.running[i]=proc
+            last=-1
+            def progress(t,fps):
+                nonlocal last
+                if t>=last+.45:
+                    self.metrics[i]=dict(fps=fps,stream=False)
+                    self.timing(i,'识别',t/duration)
+                    self.update(i,progress=t)
+                    last=t
+            soft=False
+            while True:
+                if self.stop(i):raise InterruptedError()
+                label=identify(adapter)
+                try:
+                    report,events,hints,maps,observed=fast_scan.run(
+                        p,duration,adapter,ENGINE,cmd,env,lambda:self.stop(i),attach,progress,self._reap,soft=soft)
+                except (InterruptedError,disk_guard.DiskSpaceError):raise
+                except Exception as exc:
+                    if self.stop(i):raise InterruptedError() from None
+                    standard=adapter is None
+                    if isinstance(exc,fast_scan.DecoderError) and not soft:
+                        soft=True
+                        reason='改用软件解码，保留所选 GPU 推理'
+                    elif adapter is not None:
+                        adapter=None
+                        reason='改用 CPU 重新分析'
+                    else:
+                        reason='改用常规分析'
+                    self.log(i,reason+' · '+str(exc)[:300])
+                    self.update(i,progress=0,error=reason)
+                    self._plan(i,meta,scan='standard' if standard else 'gpu' if adapter else 'cpu')
+                    last=-1
+                    if standard:break
+                    continue
+                finally:
+                    self.running.pop(i,None)
+                if self.stop(i):raise InterruptedError()
+                meta['analysis']=dict(report,label=label)
+                # Commit only a complete stream. Discarded GPU attempts leave no rows.
+                self.rescans[i]=events
+                self.feed_hints[i]=hints
+                self.map_spans[i]=maps
+                return observed
+        identify(None)
+        meta['analysis'].update(provider='CPU',decoder='ffmpeg')
+        if self.scan(i,p,False)+1.5<duration:
+            raise RuntimeError('读取提前结束，已保留识别到的部分。')
+        return None
     def analyse(self,i,live):
         job=self.job(i)
         p=Path(job['path']);now=0
@@ -724,23 +855,29 @@ class Library:
         meta=describe(p);dur=meta['duration']
         meta['added']=self.job(i)['meta'].get('added',time.time())
         meta['streamed']=bool(now)
+        scan=None
+        if not now or now+1.5<dur:
+            meta['analysisDevice']=environment.preferences()['analysisDevice']
+            scan=('cpu' if meta['analysisDevice']=='cpu' else 'gpu') if fast_scan.eligible(meta) else 'standard'
+        archive=job['meta'].get('archive',{}).get('status')!='done'
+        self._plan(i,meta,archive=p if archive else None,scan=scan)
         self._analysis_update(i,meta,stamp=stamp,error='')
-        if job['meta'].get('archive',{}).get('status')!='done':
+        if archive:
             p=self._archive(i,p,stamp)
         if self.stop(i):raise InterruptedError()
+        observed=None
         if not now or now+1.5<dur:
             if live:
                 meta['fallback']=True
                 # The final pass replaces the provisional events in place.
                 self.rescans[i]=[]
             self._analysis_update(i,meta,status='识别中')
-            now=self.scan(i,p,False)
-            if now+1.5<dur:raise RuntimeError('读取提前结束，已保留识别到的部分。')
+            observed=self._offline(i,p,meta)
         if self.stop(i):raise InterruptedError()
         with self.guard:
-            self.estimates.pop(i,None)
+            self.timing(i,'校准',0)
             self.update(i,status='校准中')
-        self.finish(i,p,meta)
+        self.finish(i,p,meta,observed)
     def _replace_scan(self,i,events):
         """Reconcile in one transaction, retaining IDs, edits and tombstones."""
         previous=self.query("select * from events where job=? order by id",i)
@@ -778,19 +915,26 @@ class Library:
                     and e['k'] not in ('removed_kill','star','removed_star','pause','break','retired','rejected','review')):
                 self.write("update events set k='retired' where id=?",e['id'])
 
-    def finish(self,i,p,meta):
+    def finish(self,i,p,meta,observed=None):
         pending=self.rescans.get(i)
         if pending is None:
             kills=self.query("select * from events where job=? and k='kill' and evidence!='manual' order by raw,id",i)
         else:
             kills=sorted((dict(raw=row[1],id=n) for n,row in enumerate(pending) if row[0]=='kill'),key=lambda e:e['raw'])
         hints=self.feed_hints.pop(i,[])
+        maps=self.map_spans.pop(i,[])
+        recovered=[]
         result,extra=refine(p,[e['raw'] for e in kills],lambda:self.stop(i),hints=hints,
+                            observed=observed,maps=maps,recovered=recovered,
                             progress=lambda part:self.timing(i,'校准',part),duration=meta.get('duration'))
+        meta['recoveredPts']=[p[1] for p in recovered]
+        meta['mapSpans']=maps
+        meta['unmatchedFeed']=[row['raw'] for n,row in enumerate(kills) if n not in result]
         # Independent, high-confidence slide-ins can fill missing OCR rows.
         # Keep the PTS as identity across retries and manual edits.
         extra=[peak for peak in extra if peak[2]>=.82]
         if self.stop(i):raise InterruptedError()
+        self.timing(i,'写入结果',0)
         with catalog.atomic(self):
             if self.stop(i):raise InterruptedError()
             if pending is not None:

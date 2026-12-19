@@ -58,6 +58,22 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 #recordingDelete .row button{min-height:32px;padding:4px 17px}
 #recordingConfirm{background:#a33538;border-color:#cf5456;color:white}
 #recordingConfirm:hover:enabled{background:#b94143}
+#fragmentDialog{width:min(94vw,540px)}
+#fragmentName{font-weight:600;overflow-wrap:anywhere}
+#fragmentScope{display:flex;gap:4px;border:0;padding:0;margin:14px 0}
+#fragmentScope legend{color:var(--tint);font-size:12px;margin-bottom:6px}
+#fragmentScope label{flex:1;justify-content:center;gap:5px;background:#ffffff08;border:1px solid var(--ln);border-radius:7px;padding:7px 2px;cursor:pointer;margin:0}
+#fragmentScope label:has(:checked){color:var(--lime);border-color:#61d7b490;background:#61d7b411}
+#fragmentScope input{accent-color:var(--lime);margin:0}
+#fragmentEstimate{border-radius:8px;padding:10px 13px;background:#121416}
+#fragmentEstimate p{margin:3px 0}
+#fragmentSaving{font-size:16px;font-weight:600}
+#fragmentProgress{width:100%;height:8px;accent-color:var(--lime)}
+#fragmentDialog .row{justify-content:flex-end;margin-top:16px}
+#fragmentDialog button{min-height:32px;padding:4px 16px}
+#fragmentConfirm{background:#a33538;border-color:#cf5456;color:white}
+#fragmentConfirm:hover:enabled{background:#b94143}
+#fragmentDialog [hidden],#recordingMenu #recordingFragment[hidden]{display:none}
 </style>
 <link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/timeline.css">
@@ -229,10 +245,36 @@ html.scrubbing,html.scrubbing *{cursor:grabbing!important;-webkit-user-select:no
 <p class="soft">章节落在请求时刻，不能回填命中。分卷后停用章节。普通碎片化 MP4 请保持关闭。</p><div class="row"><button id="connect">连接</button><button id="disconnect">断开</button></div></dialog>
 <div id="recordingMenu" role="menu" aria-label="录像操作" hidden>
 <button role="menuitem" id="recordingFilter">筛选此录像</button>
-<button role="menuitem" id="recordingSupplement">补扫击倒</button>
+<button role="menuitem" id="recordingRename">重命名…</button>
+<button role="menuitem" id="recordingSupplement" title="只补漏记的击倒，保留现有对局和标记">补扫击倒</button>
+<button role="menuitem" id="recordingReanalyze" title="重新识别整条录像的对局和击倒，保留标星和手动修改">重新分析</button>
 <hr>
+<button role="menuitem" id="recordingFragment">碎片化存储…</button>
 <button role="menuitem" id="recordingMenuDelete">删除录像…</button>
 </div>
+<dialog id="fragmentDialog" aria-labelledby="fragmentTitle" aria-describedby="fragmentName fragmentRisk">
+<h2 id="fragmentTitle">碎片化存储</h2>
+<p id="fragmentName"></p>
+<fieldset id="fragmentScope">
+ <legend>保留范围</legend>
+ <label><input type="radio" name="fragmentRange" value="all" checked>所有片段</label>
+ <label><input type="radio" name="fragmentRange" value="keep">仅选入</label>
+ <label><input type="radio" name="fragmentRange" value="exceptSkipped">排除已跳过</label>
+</fieldset>
+<div id="fragmentEstimate" aria-live="polite" hidden>
+ <p id="fragmentSaving" class="green"></p>
+ <p id="fragmentSize" class="soft"></p>
+ <p id="fragmentCounts"></p>
+ <p id="fragmentProtected" class="soft"></p>
+</div>
+<p class="soft">额外保留所有已存入素材库的选段（含整局）和精剪时间线已用区间。范围扩展到关键帧后，重叠或相接的区间合并为同一素材，每个分片从零计时。</p>
+<p class="soft">精剪中的整条录像素材也会拆分，之后无法再扩展到原来的完整范围。</p>
+<p id="fragmentRisk" class="warning">库中的完整归档将被分片替换。完整归档和未保留的画面无法从库中恢复，未保留的片段标记和相关旧粗剪记录也会移除。导入时的原始文件不变。</p>
+<p id="fragmentStatus" role="status"></p>
+<progress id="fragmentProgress" max="1" aria-label="碎片化进度" hidden></progress>
+<label id="fragmentConsent" hidden><input type="checkbox" id="fragmentAck">我已了解，确认删除库中的完整归档</label>
+<div class="row"><button id="fragmentCancel" autofocus>取消</button><button id="fragmentConfirm" disabled>替换为分片</button></div>
+</dialog>
 <dialog id="recordingDelete" aria-labelledby="recordingDeleteTitle" aria-describedby="recordingName recordingImpact recordingArchive recordingOriginal">
 <h2 id="recordingDeleteTitle">删除录像？</h2>
 <p id="recordingName"></p>
@@ -299,6 +341,7 @@ const $=x=>document.getElementById(x),key='__KEY__',headers={'X-Local-Key':key,'
 let v=$('v'),clipIndex=new Map(),jobIndex=new Map(),jobClips=new Map()
 let db={jobs:[],clips:[]},cur=null,job=null,scope=0,filter=0,whole=false,ready=false,last=0,revision=-1,shown=[],pending=null,clock=0,closed=false,timer,latest=0,tstamp='',currentSrc='',network=0,inRefresh=false;
 const pad=n=>String(n).padStart(2,'0'),tc=t=>{let ms=Math.round(1000*(t||0)),s=Math.floor(ms/1000);return (s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60)+'.'+String(ms%1000).padStart(3,'0')};
+const recordingTime=t=>tc(Math.ceil(t||0)).split('.')[0]
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const jobs=i=>jobIndex.get(i),clip=i=>clipIndex.get(i),clamp=(x,l,h)=>Math.min(h,Math.max(l,x));
 function groupEvents(x){
@@ -342,7 +385,7 @@ async function changeStar(id,restore=false){
  finally{starBusy=false;$('addKill').disabled=!ready||!job}
 }
 async function api(op,d={}){
- const context=['preview','view','projectInfo','backup','showProject','cover','access','clientConfig','shutdown','shared','libraryExport','effects','retryArchive','planDeleteRecording','deleteRecording'].includes(op)?{}:{job:job?.id,id:cur?.id}
+ const context=['preview','view','projectInfo','backup','showProject','cover','access','clientConfig','shutdown','shared','libraryExport','effects','retry','supplement','renameRecording','retryArchive','planDeleteRecording','deleteRecording','planFragmentRecording','fragmentRecording','fragmentProgress'].includes(op)?{}:{job:job?.id,id:cur?.id}
  const route=op==='cover'&&['confirm','capture'].includes(d.action)?'/cover':'/action'
  const res=await fetch(route,{method:'POST',headers,body:JSON.stringify({op,...context,...d})})
  const a=await res.json()
@@ -611,7 +654,7 @@ function describe(reset=false){
  $('skip').classList.toggle('chosen',c.state==='skip');$('skip').textContent=c.state==='skip'?'已跳过':'跳过';
  for(let id of ['keep','skip','inset','outset','hit','reset','note','noteBtn'])$(id).disabled=!has
  $('prev').disabled=$('next').disabled=shown.length<2;
- $('filename').textContent=job?.name||'';$('duration').textContent=tc(job?.meta.duration||job?.progress);
+ $('filename').textContent=job?.name||'';$('duration').textContent=recordingTime(job?.meta.duration||job?.progress);
  $('expand').disabled=!(cur||held);$('expand').textContent=whole&&(cur||held)?'回到片段':'全片';
  for(const id of ['add','play','sound','seek'])$(id).disabled=!job
  $('addKill').disabled=!job||!ready||starBusy
@@ -708,7 +751,7 @@ function archiveBadge(j){
  return '<span class="archiveBadge" data-archive="'+state+'" title="'+esc(detail)+'">'+label+'</span>'
 }
 function taskRow(j){
- const a=j.meta.archive,active=['录制中','识别中','等封装','排队','校准中'].includes(j.status)
+ const a=j.meta.archive,active=analysisActive(j)
  const failed=a?.status==='error',retrying=archiveRetries.has(j.id)
  if(!failed)archiveIssues.delete(j.id)
  return '<div class="row"><h3 class="flex caption" title="'+esc(j.name)+'">'+esc(j.name)+'</h3>'+archiveBadge(j)+'</div>'+
@@ -720,8 +763,8 @@ function taskRow(j){
   (failed?'<button data-retry-archive="'+j.id+'" title="'+(active?'本次分析完成后可重试入库':'检查原片路径、写入权限或磁盘空间后重试，保留分析结果')+'" '+(active||retrying?'disabled':'')+'>'+(retrying?'正在提交…':'重试入库')+'</button>':'')+
   (['done','linked'].includes(a?.status)?'<button data-show-archive="'+j.id+'" title="'+esc(a.path||j.path)+'">在库中查看</button>':'')+
   '<button data-open="'+j.id+'">查看录像</button>'+
-  (canSupplement(j)?'<button data-supplement="'+j.id+'" title="只扫描击倒提示框，添加漏掉的击倒，保留现有对局和手动编辑">补扫击倒</button>':'')+
-  (active?'<button data-stop="'+j.id+'" title="停止分析不会停止 OBS 录制">停止分析</button>':'<button data-re="'+j.id+'">重新分析</button>')+'</div>'
+  (canSupplement(j)?'<button data-supplement="'+j.id+'" title="'+$('recordingSupplement').title+'">补扫击倒</button>':'')+
+  (active?'<button data-stop="'+j.id+'" title="停止分析不会停止 OBS 录制">停止分析</button>':'<button data-re="'+j.id+'" title="'+$('recordingReanalyze').title+'">重新分析</button>')+'</div>'
 }
 function tasks(){
  // Keep the buttons in place while /state updates analysis progress.
@@ -736,22 +779,25 @@ function tasks(){
   const row=list.children[i],html=taskRow(j)
   if(row.content!==html){row.innerHTML=html;row.content=html}
   const bar=row.querySelector('progress')
-  const eta=j.eta,aux=eta&&eta.stage!=='识别'
-  bar.max=aux?1:j.meta.duration||j.progress||1
-  bar.value=aux?eta.progress:j.progress||0
-  bar.setAttribute('aria-label',(eta?.stage||'分析')+'进度')
+  const eta=j.eta
+  bar.max=1
+  bar.value=eta?.progress??(j.status==='已完成'?1:j.status==='排队'?0:Math.min(.999,(j.progress||0)/(j.meta.duration||Infinity)))
+  bar.setAttribute('aria-label','分析与入库总进度')
   const phase=eta?.stage||(j.meta.archive?.status==='copying'?'归档':j.status==='识别中'?'识别':j.status==='校准中'?'校准':'')
   const info=row.querySelector('.taskEta')
   info.hidden=!phase
-  info.textContent=phase?phase+(eta?' '+Math.min(99,Math.floor(eta.progress*100))+'%':'')+' · '+taskEta(eta):''
-  row.querySelector('span.soft').textContent=[j.status,tc(j.progress),j.num+' 组',j.meta.tracks?j.meta.tracks+' 条音轨':'',j.meta.fallback?'封装后补扫':''].filter(Boolean).join('　')
+  info.textContent=phase?(eta?'总进度 '+Math.min(99,Math.floor(eta.progress*100))+'% · ':'')+phase+' · '+taskEta(eta):''
+  const device=j.meta.analysis,summary=row.querySelector('span.soft')
+  const detector=eta?.stage==='补扫击倒'?'CPU':j.status==='排队'?'':device?.label
+  summary.textContent=[j.status,detector,recordingTime(j.progress),j.num+' 组',j.meta.tracks?j.meta.tracks+' 条音轨':'',j.meta.fallback?'封装后补扫':''].filter(Boolean).join('　')
+  summary.title=detector&&detector!=='CPU'?[device.device,device.provider,device.decoder==='cpu'?'软件解码':device.decoder?.toUpperCase()].filter(Boolean).join(' · '):''
  })
 }
 $('jobs').onclick=async e=>{
  const d=e.target.dataset
  if(d.open){$('tasks').close();await selectJob(+d.open)}
  if(d.stop)await post('cancel',{job:+d.stop})
- if(d.re)await post('retry',{job:+d.re},'原条目已加入队列，保留手动标记')
+ if(d.re)await reanalyzeRecording(+d.re)
  if(d.supplement)await supplementRecording(+d.supplement)
  if(d.showArchive){
   const j=jobs(+d.showArchive)
@@ -793,9 +839,9 @@ function status(){
  $('manage').textContent=failures?'任务 · 入库失败 '+failures:progress?'任务 · '+progress:'任务 '+(db.jobs.length+Number(!$('previewTask').hidden))
  $('manage').classList.toggle('archiveFailed',!!failures)
  const clockJob=db.jobs.find(x=>x.eta)
- $('manage').title=clockJob?clockJob.name+' · '+clockJob.eta.stage+' · '+taskEta(clockJob.eta):counts||'分析与入库'
+ $('manage').title=clockJob?clockJob.name+' · 总进度 '+Math.floor(clockJob.eta.progress*100)+'% · '+clockJob.eta.stage+' · '+taskEta(clockJob.eta):counts||'分析与入库'
  if($('taskCounts').textContent!==counts)$('taskCounts').textContent=counts
- $('summary').textContent=j?(j.status+' · '+tc(j.progress)+' · '+j.num+' 组'+(j.eta?' · '+taskEta(j.eta,true):'')):(db.jobs.length+' 份录像　'+db.clips.length+' 组　'+db.clips.reduce((n,x)=>n+(x.kind==='kill'?(x.groupIds?.length??x.count):0),0)+' 次击倒')
+ $('summary').textContent=j?(j.status+' · '+recordingTime(j.progress)+' · '+j.num+' 组'+(j.eta?' · '+taskEta(j.eta,true):'')):(db.jobs.length+' 份录像　'+db.clips.length+' 组　'+db.clips.reduce((n,x)=>n+(x.kind==='kill'?(x.groupIds?.length??x.count):0),0)+' 次击倒')
  $('export').textContent='导出序列'+(n?' · '+n:'');$('export').disabled=!n;
  $('allOut').disabled=!job||job.status!=='已完成';$('liveStar').disabled=!running.length;
  $('liveReplay').hidden=!running.length;
@@ -808,7 +854,7 @@ function status(){
  if(db.notice&&db.notice!==latest){toast(db.notice);latest=db.notice}
 }
 async function refresh(force=false,reset=false){
- if(deletingRecording||drag||windowDrag||inRefresh&&!force)return
+ if(deletingRecording||fragmentBusy||drag||windowDrag||inRefresh&&!force)return
  const seq=++network;inRefresh=true
  try{
   let r=await fetch('/state?job='+scope+(!force&&db.catalog!==undefined?'&known='+db.catalog:''),{headers})
@@ -872,10 +918,29 @@ function filterRecording(id){
 }
 $('source').onchange=()=>filterRecording(+$('source').value)
 const recordingDialog=$('recordingDelete'),recordingMenu=$('recordingMenu')
+const fragmentDialog=$('fragmentDialog')
+let fragmentRequest=null,fragmentBusy=false
 let recordingPlan=null,deletingRecording=false,menuJob=0,menuScroll=0
-function canSupplement(j){return j.canSupplement??(j.status==='已完成')}
+function analysisActive(j){return ['录制中','识别中','等封装','排队','校准中'].includes(j.status)}
+function canSupplement(j){return !analysisActive(j)&&(j.canSupplement??(j.status==='已完成'))}
+function reanalyzeRecording(id){
+ const row=jobs(id)
+ if(!row)return
+ if(analysisActive(row))return toast('这条录像正在处理，请等待任务完成')
+ return post('retry',{job:id},'已加入重新分析队列，保留标星和手动修改')
+}
 function supplementRecording(id){
  return post('supplement',{job:id},'已加入补扫队列，保留现有对局和标记')
+}
+async function renameRecording(id){
+ const row=jobs(id)
+ if(!row)return
+ const name=await window.S3Rename(row,'重命名录像','更改本工程中的录像名称，原文件和归档路径不变。')
+ if(name&&jobs(id))await post('renameRecording',{job:id,previous:row.name,name},'录像已重命名')
+}
+function recordingLabel(id,file){
+ const current=jobs(id)?.name
+ return current&&current!==file?current+'（'+file+'）':file
 }
 function closeRecordingMenu(restore=false){
  if(!menuJob)return
@@ -892,12 +957,14 @@ function showRecordingMenu(e,keyboard){
  e.preventDefault()
  e.stopPropagation()
  closeRecordingMenu()
- if(recordingDialog.open||deletingRecording)return
+ if(recordingDialog.open||fragmentDialog.open||deletingRecording||fragmentBusy)return
  menuJob=id
  menuScroll=$('files').scrollTop
  button.setAttribute('aria-expanded','true')
  $('recordingFilter').textContent=scope===id?'取消筛选':'筛选此录像'
  $('recordingSupplement').hidden=!canSupplement(row)
+ $('recordingReanalyze').hidden=analysisActive(row)
+ $('recordingFragment').hidden=!canFragment(row)
  recordingMenu.hidden=false
  const rect=button.getBoundingClientRect()
  const x=keyboard?rect.left+16:e.clientX,y=keyboard?rect.bottom:e.clientY
@@ -926,8 +993,124 @@ recordingMenu.onclick=e=>{
  closeRecordingMenu(true)
  if(!jobs(id))return
  if(action==='recordingFilter')filterRecording(scope===id?0:id)
+ if(action==='recordingRename')renameRecording(id)
  if(action==='recordingSupplement')supplementRecording(id)
+ if(action==='recordingReanalyze')reanalyzeRecording(id)
+ if(action==='recordingFragment')openFragmentDialog(id)
  if(action==='recordingMenuDelete')confirmRecordingDelete(id)
+}
+function canFragment(row){
+ return mode==='select'&&row?.status==='已完成'&&row.meta.archive?.status==='done'&&!row.meta.fragment
+}
+function fragmentBytes(value){
+ let n=Number(value),unit=0
+ while(Math.abs(n)>=1024&&unit<4){n/=1024;unit++}
+ return n.toLocaleString('zh-CN',{maximumFractionDigits:2})+' '+['B','KB','MB','GB','TB'][unit]
+}
+function openFragmentDialog(id){
+ const row=jobs(id)
+ if(!canFragment(row)||fragmentBusy||fragmentDialog.open||recordingDialog.open||deletingRecording)return
+ $('fragmentName').textContent=row.name
+ $('fragmentScope').querySelector('[value="all"]').checked=true
+ fragmentDialog.showModal()
+ estimateFragments(id,'all')
+}
+function resetFragmentConsent(){
+ $('fragmentAck').checked=false
+ $('fragmentConfirm').disabled=true
+ $('fragmentConsent').hidden=$('fragmentEstimate').hidden=true
+}
+async function estimateFragments(id,range){
+ if(fragmentBusy||!fragmentDialog.open)return
+ const request=fragmentRequest={job:id,scope:range}
+ resetFragmentConsent()
+ $('fragmentStatus').textContent='正在计算保留范围和预计节省空间…'
+ try{
+  const plan=await api('planFragmentRecording',{job:id,scope:range})
+  if(fragmentRequest!==request||!fragmentDialog.open)return
+  const permitted=plan.token&&plan.parts&&plan.savedBytes>0
+  $('fragmentName').textContent=recordingLabel(id,plan.name)
+  $('fragmentSaving').textContent=permitted?'预计节省 '+fragmentBytes(plan.savedBytes)+' · 保存为 '+plan.parts+' 个分片':'合并后 '+plan.parts+' 个分片 · 无可节省空间'
+  $('fragmentSize').textContent=fragmentBytes(plan.originalBytes)+' → 约 '+fragmentBytes(plan.estimatedBytes)+'　'+recordingTime(plan.duration)+' → '+recordingTime(plan.keptDuration)
+  $('fragmentCounts').textContent='保留 '+plan.clips+' / '+plan.total+' 个候选片段'
+  $('fragmentProtected').textContent='额外保护素材库选段 '+plan.saved+' 个、精剪引用区间 '+plan.protected+' 个'
+  $('fragmentEstimate').hidden=false
+  if(!permitted){$('fragmentStatus').textContent='当前范围无法节省空间，请调整保留范围。';return}
+  $('fragmentConsent').hidden=false
+  $('fragmentStatus').textContent=''
+  request.token=plan.token
+ }catch(err){
+  if(fragmentRequest===request&&fragmentDialog.open)$('fragmentStatus').textContent=err.message
+ }
+}
+$('fragmentScope').onchange=e=>{
+ if(fragmentRequest&&!fragmentBusy)estimateFragments(fragmentRequest.job,e.target.value)
+}
+$('fragmentAck').onchange=()=>{
+ $('fragmentConfirm').disabled=fragmentBusy||!fragmentRequest?.token||!$('fragmentAck').checked
+}
+fragmentDialog.oncancel=e=>{if($('fragmentCancel').disabled)e.preventDefault()}
+fragmentDialog.onclose=()=>{if(!fragmentDialog.open)fragmentRequest=null}
+$('fragmentCancel').onclick=()=>{if(!fragmentBusy)fragmentDialog.close()}
+$('fragmentConfirm').onclick=async()=>{
+ const request=fragmentRequest
+ if(fragmentBusy||!fragmentDialog.open||!request?.token||!$('fragmentAck').checked)return
+ const {job:id,token,scope:range}=request
+ fragmentBusy=true
+ $('fragmentCancel').disabled=$('fragmentScope').disabled=$('fragmentConfirm').disabled=true
+ $('fragmentConsent').hidden=true
+ const progress=$('fragmentProgress'),status=$('fragmentStatus')
+ progress.hidden=false;progress.removeAttribute('value')
+ status.textContent='正在准备分片，请勿关闭工程…'
+ ++network;inRefresh=false
+ let pollTimer
+ async function poll(){
+  try{
+   const p=await api('fragmentProgress',{job:id})
+   if(p.active&&fragmentBusy&&fragmentRequest===request){
+    progress.value=clamp(p.progress,0,1)
+    status.textContent=p.stage+' · '+Math.floor(progress.value*100)+'%'
+   }
+  }catch{} // The mutation response reports any failure.
+  if(fragmentBusy&&fragmentRequest===request)pollTimer=setTimeout(poll,600)
+ }
+ const release=job?.id===id
+ let result
+ try{
+  if(release){suspendStrip();leaveSource()}
+  else if(standby?.job===id||runningCut?.some(i=>clip(i)?.job===id))stopCut()
+  pollTimer=setTimeout(poll,350)
+  result=await api('fragmentRecording',{job:id,token,scope:range})
+ }catch(err){
+  delete request.token
+  resetFragmentConsent()
+  status.textContent=err.message+' 可切换保留范围或重新打开后再试。'
+  if(release&&job)source(job,returnTime?.t??cur?.a??0)
+ }finally{
+  clearTimeout(pollTimer)
+  fragmentBusy=false
+  progress.hidden=true
+  if(!result)$('fragmentCancel').disabled=$('fragmentScope').disabled=false
+ }
+ if(!result)return
+ fragmentRequest=null
+ const gone=new Set(result.removed)
+ if(gone.has(selectionScope))selectionScope=0
+ for(let i=removed.length-1;i>=0;i--)if(gone.has(removed[i].job))removed.splice(i,1)
+ const reopen=gone.has(scope)||gone.has(job?.id)
+ if(reopen){
+  // Load the first replacement even when it only holds a protected full battle.
+  scope=result.jobs[0]||0;resetFilters()
+ }
+ status.textContent='分片已保存，正在刷新工程…'
+ try{
+  await refresh(true,reopen)
+  if(reopen)filterRecording(0)
+ }finally{
+  $('fragmentCancel').disabled=$('fragmentScope').disabled=false
+  fragmentDialog.close()
+ }
+ toast(result.warning||('已保存 '+result.parts+' 个分片，实际节省 '+fragmentBytes(result.savedBytes)))
 }
 async function confirmRecordingDelete(id){
  if(!jobs(id)||recordingDialog.open||deletingRecording)return
@@ -942,7 +1125,7 @@ async function confirmRecordingDelete(id){
   if(recordingPlan!==request||!recordingDialog.open)return
   const extra=plan.duplicates?'及 '+plan.duplicates+' 条重复记录':''
   const saved=plan.saved?'、素材库中的 '+plan.saved+' 个片段':''
-  $('recordingName').textContent=plan.name
+  $('recordingName').textContent=recordingLabel(id,plan.name)
   $('recordingImpact').textContent='将删除这条录像记录'+extra+'、'+plan.clips+' 个切分片段'+saved+'。此操作无法撤销。'
   $('recordingArchive').textContent=plan.archive?'归档副本将永久删除，无法恢复。':plan.reason||'不会删除任何录像文件。'
   request.plan=plan

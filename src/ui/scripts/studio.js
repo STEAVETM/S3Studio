@@ -30,8 +30,8 @@ function updateStudio(){
  lastProject=proj
  $('files').innerHTML=db.jobs.map(j=>{
   const active=j.id===scope
-  const hint=esc(j.name)+' · '+(active?'点击取消筛选':'点击筛选片段')+' · 右键打开录像菜单'
-  return '<button data-job="'+j.id+'" class="bin '+(active?'selected':'')+'" aria-haspopup="menu" aria-controls="recordingMenu" aria-expanded="'+(menuJob===j.id)+'" aria-pressed="'+active+'" title="'+hint+'"><div class="row"><span class="caption flex">'+(j.id===job?.id?'▸　':'　　')+esc(j.name)+'</span>'+archiveBadge(j)+'</div><small>'+esc(j.status)+'　'+tc(durationOf(j))+'　'+j.num+' 组</small><small data-bin-time hidden></small></button>'
+  const hint=esc(j.name+(j.defaultName?'（'+j.defaultName+'）':''))+' · '+(active?'点击取消筛选':'点击筛选片段')+' · 右键打开录像菜单'
+  return '<button data-job="'+j.id+'" class="bin '+(active?'selected':'')+'" aria-haspopup="menu" aria-controls="recordingMenu" aria-expanded="'+(menuJob===j.id)+'" aria-pressed="'+active+'" title="'+hint+'"><div class="row"><span class="caption flex">'+(j.id===job?.id?'▸　':'　　')+esc(j.name)+'</span>'+archiveBadge(j)+'</div><small>'+esc(j.status)+'　'+recordingTime(durationOf(j))+'　'+j.num+' 组</small><small data-bin-time hidden></small></button>'
  }).join('')||'<div class="hint" id="archiveHint">'+esc(window.archiveHint||'分析的录像会全部入库，原文件保留。')+'</div>'
  refreshBinTimes()
  if(mode==='cut'){

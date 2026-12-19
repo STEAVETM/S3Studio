@@ -31,7 +31,9 @@ def _check(stop):
 
 def _filename(index,item):
     path=Path(item['path'])
-    name=item['name'] if item['clip'] else Path(item['name']).stem
+    name=item['name']
+    if not item['clip'] and (not item.get('defaultName') or Path(name).suffix.lower() in (path.suffix.lower(),'.mp4')):
+        name=Path(name).stem
     name=re.sub(r'[\x00-\x1f<>:"/\\|?*]','_',name).strip(' .')[:70] or '素材'
     suffix='.mp4' if item['kind']=='video' else path.suffix.lower()
     return f'{index+1:03d} {name}{suffix}'

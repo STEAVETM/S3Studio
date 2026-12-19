@@ -26,6 +26,22 @@ class LayoutTests(unittest.TestCase):
             self.assertTrue(file.is_file(), name)
             self.assertFalse(name.startswith(('tests/', 'src/', 'test_')), name)
 
+    def test_version(self):
+        version = json.loads(self.files['licenses/sources.json'].read_text('utf8'))['version']
+        self.assertIn(f"VERSION = '{version}'", self.files['environment.py'].read_text('utf8'))
+        self.assertEqual(build.OUTPUT.name, f'S3Studio-{version}-Lite-Windows-x64.exe')
+        self.assertEqual(build.WORK.name, 'v' + version.replace('.', ''))
+        host = (ROOT/'native/Program.cs').read_text('utf8')
+        for key in ('AssemblyVersion', 'AssemblyFileVersion'):
+            self.assertIn(f'{key}("{version}.0")', host)
+        self.assertIn(f'AssemblyInformationalVersion("{version}")', host)
+        self.assertIn(f'version="{version}.0"', (ROOT/'native/app.manifest').read_text('utf8'))
+        setup = (ROOT/'native/setup.nsi').read_text('utf8')
+        self.assertIn(f'VIProductVersion "{version}.0"', setup)
+        self.assertIn(f'"FileVersion" "{version}"', setup)
+        self.assertIn(f'"DisplayVersion" "{version}"', setup)
+        self.assertTrue(self.files['CHANGELOG.md'].read_text('utf8').startswith('# ' + version + ' '))
+
     def test_document_links(self):
         for name, file in self.files.items():
             if not name.endswith('.md'):

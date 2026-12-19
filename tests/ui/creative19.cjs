@@ -48,9 +48,25 @@ const assert=require('node:assert/strict')
   }
   console.log('PASS mirror, watercolor, pencil and mask controls')
   await act('projectBin')
-  step='project removal'
+  step='project rename'
   const row=p.locator('#feLibrary [data-asset]').first()
   const before=(await read()).hiddenCount
+  const original=(await read()).clips
+  const rename=async (target,menu,name)=>{
+   await target.click({button:'right'})
+   await p.click(menu)
+   if(name)await p.fill('.s3Rename input',name)
+   else await p.click('.s3Rename [data-reset]')
+   await p.click('.s3Rename [value=save]')
+  }
+  const oldName=await row.locator('.feName').innerText()
+  await rename(row,'#feMenu [data-menu=renameBin]','测试镜头 A')
+  await row.getByText('测试镜头 A').waitFor()
+  assert.deepEqual((await read()).clips,original)
+  await rename(row,'#feMenu [data-menu=renameBin]')
+  await p.waitForFunction(name=>document.querySelector('#feLibrary [data-asset] .feName').innerText===name,oldName)
+  console.log('PASS project rename, reset and timeline references')
+  step='project removal'
   await row.click({button:'right'})
   await p.click('#feMenu [data-menu=removeBin]')
   await p.click('.s3RemoveDialog button[value=remove]')
@@ -81,15 +97,24 @@ const assert=require('node:assert/strict')
   assert.equal(await folder('可编辑分层').count(),0)
   await folder('creative').click()
   console.log('PASS hierarchy, subfolder filter, collapse, duplicate roots')
-  step='catalogue removal'
+  step='catalogue rename'
   const item=p.locator('#shRows [data-row]').filter({hasText:'片段.mp4'}).first()
+  await item.locator('[data-pick]').check()
+  await rename(item,'#sharedLibrary .shMenu [data-rename]','新名 · B')
+  const renamed=p.locator('#shRows [data-row]').filter({hasText:'新名 · B'}).first()
+  await renamed.waitFor()
+  assert(await renamed.locator('[data-pick]').isChecked())
+  await rename(renamed,'#sharedLibrary .shMenu [data-rename]')
+  await item.waitFor()
+  console.log('PASS catalogue rename, retain check and restore')
+  step='catalogue removal'
   await item.click({button:'right'})
-  await p.locator('#sharedLibrary button[popover]').click()
+  await p.locator('#sharedLibrary .shMenu button',{hasText:'从素材库移除'}).click()
   await p.click('.s3RemoveDialog button[value=remove]')
   await item.waitFor({state:'detached'})
   await p.check('#shRemoved')
   await item.click({button:'right'})
-  await p.locator('#sharedLibrary button[popover]').click()
+  await p.locator('#sharedLibrary .shMenu button',{hasText:'恢复到素材库'}).click()
   await item.waitFor({state:'detached'})
   await p.uncheck('#shRemoved')
   await item.waitFor()

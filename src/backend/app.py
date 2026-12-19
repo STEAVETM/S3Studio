@@ -185,10 +185,17 @@ def dispatch(d):
         return {'star':db.star()}
     elif op in ('removeStar','restoreStar'):
         db.change_star(i,eid,restore=op=='restoreStar')
+    elif op in ('planFragmentRecording','fragmentRecording','fragmentProgress'):
+        import fragment_recording
+        if op=='fragmentProgress':return fragment_recording.progress(db,i)
+        scope=d.get('scope','all')
+        if op=='planFragmentRecording':return fragment_recording.plan(db,i,scope)
+        return fragment_recording.commit(db,i,scope,d.get('token'))
     elif op in ('planDeleteRecording','deleteRecording'):
         import recording_delete
         if op=='planDeleteRecording':return recording_delete.plan(db,i)
         return recording_delete.commit(db,i,d.get('token'))
+    elif op=='renameRecording':return db.rename_recording(i,d.get('name'),d.get('previous'))
     elif op=='retry':return {'job':db.retry_analysis(i)}
     elif op=='supplement':return {'job':db.supplement(i)}
     elif op=='retryArchive':return {'job':db.retry_archive(i)}
@@ -379,7 +386,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             d=json.loads(self.rfile.read(size))
             if server.standalone:
                 if d.get('op')=='libraryExport':return self.send(dispatch(d))
-                if (d.get('op')!='shared' or d.get('action') not in ('search','inspect','choose','refresh','default','tag','clip','setRemoved')
+                if (d.get('op')!='shared' or d.get('action') not in ('search','inspect','choose','refresh','default','tag','clip','setRemoved','rename')
                         or d.get('kind')=='match' or str(d.get('id','')).startswith('match-')):
                     return self.send_error(403)
                 return self.send(dispatch(d))

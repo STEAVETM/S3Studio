@@ -6,6 +6,7 @@ sys.path.insert(0,str(ROOT/'lib'))
 import av,cv2,numpy as np
 cv2.setNumThreads(1)
 from feed_geometry import _hud,icon_rows
+from occlusion import Recovery
 def describe(path):
     with av.open(str(path)) as c:
         v=c.streams.video[0]
@@ -68,16 +69,18 @@ def _trajectories(frames):
             if x<716 and 969<=y<=1003 and not any(py>=y-4 for _,py,_ in fixed):
                 active.append([t,t,x,y,score,x,pts,False])
 
-def slides(path,lo,hi,stop=lambda:False,progress=None):
+def detect(frames,stop=lambda:False,progress=None,recovery=None):
     def candidates():
         follow=-1
-        tick=lo
-        for fr,t in read_frames(path,max(0,lo),hi):
+        tick=sample=-1
+        for t,pts,hud in frames:
             if stop():raise InterruptedError()
             if progress and t>=tick:
                 progress(t)
                 tick=t+.5
-            hud=_hud(fr)
+            if recovery is not None and t>=sample-.0001:
+                recovery.observe(t,pts,hud)
+                sample=(math.floor(t*10+.001)+1)/10
             tracking=t<=follow
             rows=list(icon_rows(hud,tracking=tracking,calibration=True))
             if any(x<716 and y>=969 for x,y,_ in rows):
@@ -85,11 +88,15 @@ def slides(path,lo,hi,stop=lambda:False,progress=None):
                 # narrow strip. Include it now so its next step stays reserved.
                 if not tracking:rows=list(icon_rows(hud,tracking=True,calibration=True))
                 follow=t+.20
-            yield t,fr.pts,rows
+            yield t,pts,rows
     # A slide already visible in the first source frame started outside our
     # evidence. Track its tail so it cannot start again, but do not emit it.
     # This is source time, not the start of each sparse calibration window.
     return sorted(peak for peak in _trajectories(candidates()) if peak[0]>0)
+
+def slides(path,lo,hi,stop=lambda:False,progress=None,*,recovery=None):
+    frames=((t,fr.pts,_hud(fr)) for fr,t in read_frames(path,max(0,lo),hi))
+    return detect(frames,stop,progress,recovery)
 
 def align(raw,peaks,lead=MAX_LEAD,lag=MAX_LAG,offset=.1):
     # Sparse ordered assignment. A prefix trajectory and a raw observation
@@ -133,11 +140,15 @@ def windows(times):
         end=t+MAX_LAG+.25
     if start is not None:yield start,end
 
-def refine(path,raw,stop=lambda:False,*,progress=None,duration=None,hints=()):
+def refine(path,raw,stop=lambda:False,*,progress=None,duration=None,hints=(),
+           observed=None,maps=(),recovered=None):
     peaks=[]
+    recovery=Recovery() if observed is None else observed[1]
     # No OCR prerequisite. Adjacent coarse hints share a single decode pass.
     spans=[]
     candidates=list(windows(raw))+[(max(0,t-.8),t+.32) for t in hints]
+    if raw:
+        candidates.extend((max(0,a-.6),b+.7) for a,b in maps if 0<b-a<=4.6)
     for a,b in sorted(candidates):
         if duration:b=min(b,duration)
         if b<=a:continue
@@ -147,13 +158,24 @@ def refine(path,raw,stop=lambda:False,*,progress=None,duration=None,hints=()):
     total=sum(max(0,b-a) for a,b in spans)
     done=0
     if progress and total:progress(0)
+    cursor=0
     for a,b in spans:
         if b<=a:continue
+        if stop():raise InterruptedError()
         def advance(t):
             progress((done+max(0,min(t,b)-a))/total)
-        peaks.extend(slides(path,a,b,stop,advance if progress else None))
+        if observed is None:
+            peaks.extend(slides(path,a,b,stop,advance if progress else None,recovery=recovery))
+        else:
+            trajectory=observed[0]
+            while cursor<len(trajectory) and trajectory[cursor][0]<=b+.0001:
+                if trajectory[cursor][0]>=a-.0001:peaks.append(trajectory[cursor])
+                cursor+=1
         done+=b-a
         if progress:progress(done/total)
+    additional=recovery.recover(raw,peaks if observed is None else observed[0],maps)
+    if recovered is not None:recovered.extend(additional)
+    peaks=sorted(peaks+additional)
     matches=align(raw,peaks)
     used=set(matches.values())
     return {i:peaks[j] for i,j in matches.items()},[p for j,p in enumerate(peaks) if j not in used]

@@ -7,7 +7,7 @@ Name "S3 Studio 2"
 !define MUI_ICON "native\S3Studio2.ico"
 !define MUI_UNICON "native\S3Studio2.ico"
 !ifndef OUTPUT_FILE
-!define OUTPUT_FILE "..\..\outputs\S3Studio-Setup-2.0.29-x64.exe"
+!define OUTPUT_FILE "..\..\outputs\S3Studio-Setup-2.0.30-x64.exe"
 !endif
 OutFile "${OUTPUT_FILE}"
 RequestExecutionLevel user
@@ -15,10 +15,10 @@ InstallDir "$LOCALAPPDATA\Programs\S3Studio2"
 SetCompressor /FINAL zlib
 SetCompress auto
 CRCCheck force
-VIProductVersion "2.0.29.0"
+VIProductVersion "2.0.30.0"
 VIAddVersionKey "ProductName" "S3 Studio 2"
 VIAddVersionKey "FileDescription" "S3 Studio 2 安装程序 (x64)"
-VIAddVersionKey "FileVersion" "2.0.29"
+VIAddVersionKey "FileVersion" "2.0.30"
 VIAddVersionKey "LegalCopyright" "S3 Studio contributors"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\S3Studio2"
 !define MUI_ABORTWARNING
@@ -118,7 +118,7 @@ Section
   CreateShortcut "$SMPROGRAMS\S3 Studio 2.lnk" "$INSTDIR\S3Studio2.exe"
   CreateShortcut "$DESKTOP\S3 Studio 2.lnk" "$INSTDIR\S3Studio2.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "S3 Studio 2"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "2.0.29"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "2.0.30"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\S3Studio2.exe,0"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

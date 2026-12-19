@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 import disk_guard
 from functools import lru_cache
-import catalog, editor, effects, keyframes, captions
+import catalog, editor, effects, keyframes, captions, environment
 from library import MEDIA, fingerprint
 from refine import av
 
@@ -576,12 +576,21 @@ def save(db,p,label):
     db.setpref('fineHead',i);db.setpref('fineRedo',[])
     return i
 def token(db,version,base):
-    return catalog.revision([getattr(db,'project_id',''),version,base])
+    data=[getattr(db,'project_id',''),version,base]
+    epoch=db.pref('fragmentRevision',0)
+    if epoch:data.append(epoch)
+    return catalog.revision(data)
 def restore_media(db,ids):
     hidden=set(db.pref('hiddenBin',[]))
     restored=hidden.intersection(ids)
     if restored:db.setpref('hiddenBin',sorted(hidden-restored))
     return restored
+
+def bin_key(m):
+    # Rough-cut sources get new asset IDs after a trim or fragmentation.
+    # The originating event still identifies the same selection.
+    if m['id'].startswith('r') and m.get('origin') is not None:return 'pick:'+str(m['origin'])
+    return m['id']
 
 def view(db,private=False,as_rough=False,content=None):
     i=0 if as_rough else head(db)
@@ -592,12 +601,17 @@ def view(db,private=False,as_rough=False,content=None):
     layout(p,assets)
     used={x['asset'] for x in p['clips']}
     hidden=set() if as_rough else set(db.pref('hiddenBin',[])).intersection(assets)
+    names=db.pref('binNames',{}) if not as_rough else {}
     issues=getattr(db,'sourceIssues',{})
     media=[]
     for ident,m in assets.items():
         removed=ident in hidden
         if ident not in used and (private or removed):continue
         item=m.copy() if private else dict(public(m),hiddenFromBin=removed)
+        name=names.get(bin_key(m))
+        if name and name!=item['name']:
+            if not private:item['defaultName']=item['name']
+            item['name']=name
         if removed:item['offline']='已从项目移除'
         elif not private and ident in issues:item['offline']=issues[ident]
         media.append(item)
@@ -881,6 +895,21 @@ def change(db,d,*,agent=False):
         i=head(db);src,mix,base,incomplete=rough(db,strict=not i or action in ('reset','append'))
         if (action!='open' or 'revision' in d) and d.get('revision')!=token(db,i,base):
             raise ValueError('版本已变化，请重新读取精剪和粗剪后再操作')
+        if not agent and action=='binRename':
+            ident=d.get('asset')
+            clips=read(db,i)[1]['clips'] if i else []
+            item=all_assets(db,src,clips).get(ident)
+            if not item or ident in db.pref('hiddenBin',[]):raise ValueError('未找到项目素材')
+            key=bin_key(item)
+            names=db.pref('binNames',{})
+            default=item['name']
+            if names.get(key,default)!=d.get('previous'):raise ValueError('素材名称已变化，请刷新重试')
+            name=environment.media_name(d.get('name'),default)
+            if name==default:names.pop(key,None)
+            else:names[key]=name
+            db.setpref('binNames',names)
+            db.mediaRevision+=1
+            return view(db)
         if not agent and action in ('binRemove','binRestore'):
             hidden=set(db.pref('hiddenBin',[]))
             if action=='binRemove':

@@ -29,6 +29,9 @@
 }
 #sharedLibrary[open]{display:grid;grid-template-rows:54px minmax(0,1fr) 55px}
 #sharedLibrary::backdrop{background:rgba(5,7,10,.73)}
+#sharedLibrary .shMenu{position:fixed;inset:auto;margin:0;padding:5px;background:#292a30;color:white;border:1px solid #50525c;border-radius:10px;box-shadow:0 7px 24px #0008}
+#sharedLibrary .shMenu button:not(.strong):not(.plain){display:block;text-align:left;width:100%;min-width:148px;min-height:31px;padding:4px 12px;border:0;border-radius:6px;background:none;box-shadow:none}
+#sharedLibrary .shMenu button:not(.strong):not(.plain):is(:hover,:focus-visible){background:#375985}
 #sharedLibrary svg{flex:none}
 #sharedLibrary :is(input,button,select){font-size:12px;min-width:0;border-radius:7px;line-height:1.4;min-height:28px;padding:4px 9px}
 #sharedLibrary :is(select,input){background:var(--shField);border-color:#ffffff26;color:#f1f1f4;font-family:inherit;font-weight:400}

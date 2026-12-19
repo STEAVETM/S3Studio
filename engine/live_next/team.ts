@@ -1,3 +1,4 @@
+// Modified by S3 Studio on 2026-12-19 (GPLv3). Allow DirectML for offline roster reads.
 /**
  * Eight-slot team ledger for the OCR/context/temporal live path.
  *
@@ -38,14 +39,15 @@ export class TeamLedger {
    */
   static async create(
     modelsDir: string,
-    options: { map?: boolean } = {},
+    options: { map?: boolean; deviceId?: number } = {},
   ): Promise<TeamLedger> {
     const roster = await RosterTracker.create(
       join(modelsDir, "icon3_v2.onnx"),
+      options.deviceId,
     );
     const map = options.map === false
       ? null
-      : await MapScreenReader.create(modelsDir);
+      : await MapScreenReader.create(modelsDir, options.deviceId);
     return new TeamLedger(roster, map);
   }
 

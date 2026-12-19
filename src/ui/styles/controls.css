@@ -46,6 +46,13 @@ dialog.s3RemoveDialog{box-sizing:border-box;width:min(412px,90vw);padding:22px 2
 .s3RemoveDialog button{min-width:76px;padding:6px 15px;font:inherit;border-radius:7px}
 .s3RemoveDialog button[value=remove]{background:#b34143;color:#fff;border:1px solid #d75d60}
 .s3RemoveDialog button[value=remove]:hover{background:#c74c50}
+.s3Rename form{display:block}
+.s3Rename input{box-sizing:border-box;width:100%;padding:8px 10px;font:inherit;border:1px solid #596373;background:#191b20;color:#f6f8ff;border-radius:7px}
+.s3Rename input:focus{outline:2px solid #8fc2ff;outline-offset:1px}
+.s3Rename form div{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
+.s3Rename [data-reset]{margin-right:auto}
+.s3Rename .strong:disabled{opacity:.5}
+.s3Rename::backdrop{background:#05070a88}
 input[type=checkbox] {accent-color:var(--blue)}
 @media (prefers-reduced-motion:reduce) {
  button, #desktopBar button, #fineRoot .feBtn, dialog {transition:none;animation:none}

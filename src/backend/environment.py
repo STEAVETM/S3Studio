@@ -2,10 +2,22 @@
 import ctypes, json, os, sys, uuid
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-VERSION = '2.0.29'
+if __name__ == '__main__':
+    sys.path.insert(0, str(ROOT))
+import analysis_devices
+
+VERSION = '2.0.30'
 WEAPON_PRESETS = ('射击枪','爆破枪','滚筒','笔刷','蓄力狙击枪','泼桶','旋转枪','机动枪','伞','猎鱼弓','刮水刀','中刷','其他')
 RESERVED_WEAPONS = ('武器待确认','待确认','全部武器')
 GAME_MODES = ('塔楼','鱼虎','区域','蛤蜊','占地','祭典','三色')
+
+def media_name(value,default):
+    """Validate a display label. Never use this label as the file's path."""
+    if not isinstance(value,str):raise ValueError('请输入素材名称')
+    if value==default:return default
+    if not 0<len(value.strip())<=160 or any(ord(c)<32 or 0xd800<=ord(c)<=0xdfff for c in value):
+        raise ValueError('名称需要 1 至 160 个字符，不能包含控制字符')
+    return value.strip()
 
 def _weapon_options(saved):
     # A missing key means pre-feature defaults. An explicit [] means none.
@@ -40,6 +52,7 @@ def preferences():
     media = home()/'Media' if os.environ.get('S3STUDIO2_HOME') else Path.home()/'Videos'/'S3 Studio Media'
     default = dict(workspace=str(Path.home()/'Documents'/'S3 Studio Projects'),
                    sharedFolder=str(media),sharedIndex=str(home()/'Shared'),autoArchive=True,diskReserveGB=8,
+                   analysisDevice=analysis_devices.default_device(),
                    gap=5.0,gameGain=.22,musicGain=.8,fade=.35,renderResolution=1080,renderFps=60,mask='smart',
                    enabledModes=list(GAME_MODES),**_weapon_options({}))
     path=home()/'Preferences.json'
@@ -48,6 +61,7 @@ def preferences():
         saved=json.loads(path.read_text(encoding='utf-8-sig'))
         if not isinstance(saved,dict):return default
         if type(saved.get('autoArchive')) is bool:default['autoArchive']=saved['autoArchive']
+        default['analysisDevice']=analysis_devices.selected(saved.get('analysisDevice'))
         reserve=saved.get('diskReserveGB')
         if type(reserve) is int and 0<=reserve<=1024:default['diskReserveGB']=reserve
         for k in ('workspace','sharedFolder','sharedIndex'):
@@ -111,3 +125,6 @@ def config(workspace=None, media=(), frames=False, modes=('desktop','headless'))
         clients[name] = dict(command=exe,args=args)
         stanzas.append('[mcp_servers.'+name+']\ncommand = '+encode(exe)+'\nargs = '+encode(args))
     return dict(toml='\n\n'.join(stanzas)+'\n',json=json.dumps({'mcpServers':clients},ensure_ascii=False,indent=2))
+
+if __name__ == '__main__' and sys.argv[1:] == ['--analysis-devices']:
+    print(json.dumps(analysis_devices.options()))

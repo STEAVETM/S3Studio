@@ -418,7 +418,7 @@ function rebuildBin(reveal=false){
  const groups=new Map(['素材库','导入素材','配乐','历史引用'].map(f=>[f,[]]))
  for(const a of assets.values()){
   if(a.hiddenFromBin)continue
-  if(filter&&![a.name,a.folder,a.gameMode||'',a.selection?.note||'',a.selection?.weapon||'',...(a.tags||[])].some(s=>s.toLowerCase().includes(filter)))continue
+  if(filter&&![a.name,a.defaultName||'',a.folder,a.gameMode||'',a.selection?.note||'',a.selection?.weapon||'',...(a.tags||[])].some(s=>s.toLowerCase().includes(filter)))continue
   if(!groups.has(a.folder))groups.set(a.folder,[])
   groups.get(a.folder).push(a)
  }
@@ -459,7 +459,7 @@ function renderBin(){
   }
   const d=round(a.z-a.a,2)
   const tags=[...new Set([a.gameMode,...(a.tags||[])].filter(Boolean))]
-  const title=a.name+'　'+timelineFrames.stamp(a.a)+' – '+timelineFrames.stamp(a.z)+(tags.length?'　'+tags.join(' · '):'')+
+  const title=a.name+(a.defaultName?'（'+a.defaultName+'）':'')+'　'+timelineFrames.stamp(a.a)+' – '+timelineFrames.stamp(a.z)+(tags.length?'　'+tags.join(' · '):'')+
     (a.selection?.note?'　'+a.selection.note:'')+'　拖入轨道或双击插入'
   html+='<div role="button" tabindex="0" class="feAsset '+(a.offline?'feOffline ':'')+(a.id===source?.id?'feSelected':'')+'" data-asset="'+attr(a.id)+'" '+style+' title="'+attr(a.offline?'素材缺失 · '+a.offline+' · '+a.name:title)+'">'+
    '<span class="feThumb '+(grid?'':'feListIcon')+'">'+(a.offline?'!':svg(a.kind,grid?21:16))+'</span>'+
@@ -3348,6 +3348,15 @@ function missingList(preferred=''){
     (action?'<button type="button" class="feBtn feText feBlue" data-action="'+action+'" data-media="'+attr(a.id)+'">'+label+'</button>':'')+'</div>'
  }).join('')+'</div><div class="feRow feMissingFoot">'+btn('rescanFiles','重新检查文件','','重新检查','feText')+gap+btn('dismiss','关闭','','完成','feText')+'</div>')
 }
+async function renameInBin(item){
+ if(!item||busy)return
+ pause();sourcePause()
+ const snap=project
+ const name=await window.S3Rename(item,'重命名项目素材','当前项目中使用这份素材的片段会同步显示新名称，原文件和素材库不变。')
+ if(!name||!enabled())return
+ if(snap!==project)return toast('项目已变化，请重新选择素材')
+ return request('binRename',{asset:item.id,previous:item.name,name})
+}
 async function removeFromBin(item){
  if(!item||busy)return
  pause();sourcePause()
@@ -3378,7 +3387,7 @@ by('Library').oncontextmenu=e=>{
  binTarget=e.target.closest('[data-asset]')?.dataset.asset||''
  const menu=by('Menu')
  menu.innerHTML=(assets.get(binTarget)?.offline?'<button data-menu="missingBin">处理缺失素材…</button>':'')+
-  (binTarget?'<button data-menu="removeBin">从项目素材列表移除</button>':'')+
+  (binTarget?'<button data-menu="renameBin">重命名…</button><button data-menu="removeBin">从项目素材列表移除</button>':'')+
   (project.hiddenCount?'<button data-menu="restoreBin">恢复已移除的素材（'+project.hiddenCount+'）</button>':'')
  menu.hidden=!menu.childElementCount
  menu.style.left=limit(e.clientX,8,innerWidth-menu.offsetWidth-8)+'px'
@@ -3433,6 +3442,7 @@ function run(act,e){
  if(act==='help')return help()
  if(act==='reload')return request('open')
  if(act==='restoreBin')return request('binRestore')
+ if(act==='renameBin')return renameInBin(assets.get(binTarget))
  if(act==='removeBin')return removeFromBin(assets.get(binTarget))
  if(act==='missingBin')return missingList(binTarget)
  if(act==='missingClip')return missingList(c?.asset)

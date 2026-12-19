@@ -1,4 +1,5 @@
 """Run after build.py --stage with the generated public directory as argument."""
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -22,8 +23,17 @@ class Distribution(unittest.TestCase):
         packed = {line[66:]:line[:64] for line in (stage/'bootstrap/packed.sha256').read_text('utf8').splitlines()}
         self.assertFalse(set(manifest) & set(packed))
         self.assertIn('app.pyc',manifest)
+        self.assertIn('analysis_devices.pyc',manifest)
+        self.assertIn('fast_scan.pyc',manifest)
+        self.assertIn('occlusion.pyc',manifest)
+        for key in ('fragment_media.pyc','fragment_fine.pyc','fragment_recording.pyc'):
+            self.assertIn(key,manifest)
         self.assertIn('bootstrap/prepare.pyc',manifest)
         self.assertIn('engine/markers.bundle.gz',manifest)
+        with gzip.open(stage/'engine/markers.bundle.gz', 'rb') as bundle:
+            markers = bundle.read()
+        self.assertIn(b'@packed', markers)
+        self.assertIn(b'inMap', markers)
         self.assertIn('runtime/python.exe',packed)
         self.assertIn('bin/ffmpeg.exe',packed)
         self.assertIn('client.pak',manifest)
