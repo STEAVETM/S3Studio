@@ -42,7 +42,7 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 | `stock/`、`fonts/`、`licenses/` | 内置素材、字体和许可文件 |
 | `docs/`、`tests/` | 用户文档、Python 回归测试和 `tests/ui/` 下的界面测试 |
 
-从仓库根目录运行 `build.py`。构建时会把 `src/` 下的程序文件按原文件名放入安装目录，安装版以编译后的 .pyc 作为 MCP 入口。若客户端仍指向旧版 mcp_server.py，请按 [MCP 接入](docs/MCP接入.md) 更新为 mcp_server.pyc。
+从仓库根目录运行 `build.py`。构建时会把 `src/` 下的应用编译为字节码和界面资源。安装版以编译后的 .pyc 作为 MCP 入口。若客户端仍指向旧版 mcp_server.py，请按 [MCP 接入](docs/MCP接入.md) 更新为 mcp_server.pyc。
 
 ## 从源码构建
 

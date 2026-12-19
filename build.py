@@ -139,7 +139,7 @@ def uninstall_manifest(paths):
             if (len(digest) != 64 or not relative.startswith(('runtime/', 'lib/', 'inference/', 'engine/', 'bin/'))
                     or '\\' in relative or '..' in Path(relative).parts or any(c in relative for c in '"*:?\r\n')):
                 raise ValueError(row)
-            if relative in paths and relative != 'runtime/python312.zip':
+            if relative in paths:
                 raise ValueError('Private runtime file in public payload ' + relative)
             names.add(relative)
     directories = {parent for name in names for parent in Path(name).parents if parent != Path('.')}

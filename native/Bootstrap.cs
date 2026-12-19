@@ -239,14 +239,30 @@ namespace S3Studio
                     {
                         File.WriteAllText(log, "", Encoding.UTF8);
                         report("检查本机组件…");
-                        if (!File.Exists(Path.Combine(root, "runtime", "python312.zip")))
-                            throw new IOException("缺少内置标准库，请用同版本安装包修复。");
                         if (File.Exists(marker)) File.Delete(marker);
                         string list = manifest;
                         if (!File.Exists(Path.Combine(root, "runtime", "python312._pth")) && Matches(legacy))
                             list = legacy;
-                        else if (!Matches(manifest))
-                            Restore(report);
+                        else
+                        {
+                            // Never put an embedded Python 3.12.10 stdlib on the
+                            // 3.12.0 legacy interpreter's implicit zip search path.
+                            string packedLibrary = Path.Combine(script, "python312.zip");
+                            string installed = Path.Combine(root, "runtime", "python312.zip");
+                            Directory.CreateDirectory(Path.GetDirectoryName(installed));
+                            if (!File.Exists(installed) || Hash(installed) != Hash(packedLibrary))
+                            {
+                                string next = installed + "." + Guid.NewGuid().ToString("N");
+                                try
+                                {
+                                    File.Copy(packedLibrary, next);
+                                    if (File.Exists(installed)) File.Replace(next, installed, null);
+                                    else File.Move(next, installed);
+                                }
+                                finally { if (File.Exists(next)) File.Delete(next); }
+                            }
+                            if (!Matches(manifest)) Restore(report);
+                        }
                         RetireLegacyArchive(report);
                         File.WriteAllText(marker, Hash(list));
                         report("运行环境已就绪。");

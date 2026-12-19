@@ -35,7 +35,8 @@ class Distribution(unittest.TestCase):
             for name,file in files.items():
                 self.assertNotIn(file.suffix.lower(),deny,name)
                 self.assertEqual(digest(file),expected[name],name)
-        with zipfile.ZipFile(stage/'runtime/python312.zip') as z:
+        self.assertFalse((stage/'runtime/python312.zip').exists(), 'Lite must not shadow the legacy standard library')
+        with zipfile.ZipFile(stage/'bootstrap/python312.zip') as z:
             self.assertFalse(any(Path(n).suffix in deny for n in z.namelist()))
             self.assertTrue(all(n.endswith(('.pyc','.pickle','.txt')) for n in z.namelist()))
         with zipfile.ZipFile(stage/'client.pak') as z:

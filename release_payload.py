@@ -113,7 +113,7 @@ def assemble(paths, work, cache, output, binaries):
         if name == 'runtime/python312.zip':
             # Keep only interpreter bytecode and the grammar data in both editions.
             # The upstream zip also carries documentation, CSS and helper scripts.
-            dest = output/name
+            dest = output/'bootstrap/python312.zip'
             dest.parent.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(p) as original, zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as clean:
                 for entry in original.namelist():
@@ -121,7 +121,7 @@ def assemble(paths, work, cache, output, binaries):
                         info = zipfile.ZipInfo(entry)
                         info.compress_type = zipfile.ZIP_DEFLATED
                         clean.writestr(info, original.read(entry))
-            files[name] = dest
+            files['bootstrap/python312.zip'] = dest
         elif p.suffix == '.py':
             if '/tests/' not in name and '/f2py/tests/' not in name:
                 modules[name] = p
