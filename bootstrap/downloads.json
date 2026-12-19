@@ -1,0 +1,274 @@
+[
+  {
+    "file": "python-3.12.10-embed-amd64.zip",
+    "label": "Python 3.12.10",
+    "size": 11133606,
+    "roots": [
+      "runtime/"
+    ]
+  },
+  {
+    "file": "av-19.1.0-cp312-abi3-win_amd64.whl",
+    "label": "PyAV",
+    "size": 30079904,
+    "roots": [
+      "lib/av/",
+      "lib/av-",
+      "lib/av.libs/"
+    ]
+  },
+  {
+    "file": "numpy-2.5.5-cp312-cp312-win_amd64.whl",
+    "label": "NumPy",
+    "size": 12580189,
+    "roots": [
+      "lib/numpy/",
+      "lib/numpy-",
+      "lib/numpy.libs/"
+    ]
+  },
+  {
+    "file": "opencv_python_headless-5.1.0.95-cp37-abi3-win_amd64.whl",
+    "label": "OpenCV",
+    "size": 47789463,
+    "roots": [
+      "lib/cv2/",
+      "lib/opencv_python_headless-"
+    ]
+  },
+  {
+    "file": "websocket_client-1.9.0-py3-none-any.whl",
+    "label": "WebSocket",
+    "size": 82616,
+    "roots": [
+      "lib/websocket/",
+      "lib/websocket_client-"
+    ]
+  },
+  {
+    "file": "imageio_ffmpeg-0.8.2-py3-none-win_amd64.whl",
+    "label": "FFmpeg",
+    "size": 38893844,
+    "roots": [
+      "bin/ffmpeg.exe"
+    ]
+  },
+  {
+    "file": "onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+    "label": "ONNX Runtime · DirectML",
+    "size": 25111930,
+    "roots": [
+      "inference/onnxruntime/",
+      "inference/onnxruntime_directml-"
+    ]
+  },
+  {
+    "file": "packaging-26.4-py3-none-any.whl",
+    "label": "Packaging",
+    "size": 140049,
+    "roots": [
+      "inference/packaging/",
+      "inference/packaging-"
+    ]
+  },
+  {
+    "file": "win32-x64-2.9.9.tgz",
+    "label": "Deno",
+    "size": 44047069,
+    "roots": [
+      "engine/node_modules/@deno/win32-x64/"
+    ]
+  },
+  {
+    "file": "adm-zip-0.6.1.tgz",
+    "label": "adm-zip",
+    "size": 35489,
+    "roots": [
+      "engine/node_modules/adm-zip/"
+    ]
+  },
+  {
+    "file": "define-data-property-1.1.4.tgz",
+    "label": "define-data-property",
+    "size": 8913,
+    "roots": [
+      "engine/node_modules/define-data-property/"
+    ]
+  },
+  {
+    "file": "define-properties-1.2.1.tgz",
+    "label": "define-properties",
+    "size": 5203,
+    "roots": [
+      "engine/node_modules/define-properties/"
+    ]
+  },
+  {
+    "file": "es-define-property-1.0.1.tgz",
+    "label": "es-define-property",
+    "size": 4431,
+    "roots": [
+      "engine/node_modules/es-define-property/"
+    ]
+  },
+  {
+    "file": "es-errors-1.3.0.tgz",
+    "label": "es-errors",
+    "size": 5338,
+    "roots": [
+      "engine/node_modules/es-errors/"
+    ]
+  },
+  {
+    "file": "escape-string-regexp-4.0.0.tgz",
+    "label": "escape-string-regexp",
+    "size": 2017,
+    "roots": [
+      "engine/node_modules/escape-string-regexp/"
+    ]
+  },
+  {
+    "file": "global-agent-4.1.10.tgz",
+    "label": "global-agent",
+    "size": 21102,
+    "roots": [
+      "engine/node_modules/global-agent/"
+    ]
+  },
+  {
+    "file": "globalthis-1.0.4.tgz",
+    "label": "globalthis",
+    "size": 8504,
+    "roots": [
+      "engine/node_modules/globalthis/"
+    ]
+  },
+  {
+    "file": "gopd-1.2.0.tgz",
+    "label": "gopd",
+    "size": 4584,
+    "roots": [
+      "engine/node_modules/gopd/"
+    ]
+  },
+  {
+    "file": "has-property-descriptors-1.0.2.tgz",
+    "label": "has-property-descriptors",
+    "size": 4429,
+    "roots": [
+      "engine/node_modules/has-property-descriptors/"
+    ]
+  },
+  {
+    "file": "matcher-4.0.0.tgz",
+    "label": "matcher",
+    "size": 3483,
+    "roots": [
+      "engine/node_modules/matcher/"
+    ]
+  },
+  {
+    "file": "object-keys-1.1.1.tgz",
+    "label": "object-keys",
+    "size": 7677,
+    "roots": [
+      "engine/node_modules/object-keys/"
+    ]
+  },
+  {
+    "file": "onnxruntime-common-1.31.1.tgz",
+    "label": "onnxruntime-common",
+    "size": 72322,
+    "roots": [
+      "engine/node_modules/onnxruntime-common/"
+    ]
+  },
+  {
+    "file": "onnxruntime-node-1.31.1.tgz",
+    "label": "ONNX Runtime · Node",
+    "size": 115391311,
+    "roots": [
+      "engine/node_modules/onnxruntime-node/"
+    ]
+  },
+  {
+    "file": "semver-7.8.6.tgz",
+    "label": "semver",
+    "size": 33566,
+    "roots": [
+      "engine/node_modules/semver/"
+    ]
+  },
+  {
+    "file": "serialize-error-8.1.0.tgz",
+    "label": "serialize-error",
+    "size": 3479,
+    "roots": [
+      "engine/node_modules/serialize-error/"
+    ]
+  },
+  {
+    "file": "type-fest-0.20.2.tgz",
+    "label": "type-fest",
+    "size": 37225,
+    "roots": [
+      "engine/node_modules/type-fest/"
+    ]
+  },
+  {
+    "file": "context_mnv3s_512.onnx",
+    "label": "对局识别模型",
+    "size": 6768276,
+    "roots": [
+      "engine/detect/models/context_mnv3s_512.onnx"
+    ]
+  },
+  {
+    "file": "ch_PP-OCRv5_rec_mobile_infer.onnx",
+    "label": "文字识别模型",
+    "size": 16631306,
+    "roots": [
+      "engine/recognition/models/ch_PP-OCRv5_rec_mobile_infer.onnx"
+    ]
+  },
+  {
+    "file": "ppocrv5_dict.txt",
+    "label": "文字识别字典",
+    "size": 74012,
+    "roots": [
+      "engine/recognition/models/ppocrv5_dict.txt"
+    ]
+  },
+  {
+    "file": "timer_digits.onnx",
+    "label": "计时器模型",
+    "size": 3580,
+    "roots": [
+      "engine/recognition/models/timer_digits.onnx"
+    ]
+  },
+  {
+    "file": "timer_digits.onnx.data",
+    "label": "计时器权重",
+    "size": 1258176,
+    "roots": [
+      "engine/recognition/models/timer_digits.onnx.data"
+    ]
+  },
+  {
+    "file": "icon3_v2.onnx",
+    "label": "图标识别模型",
+    "size": 395104,
+    "roots": [
+      "engine/models_b4/icon3_v2.onnx"
+    ]
+  },
+  {
+    "file": "maprow.onnx",
+    "label": "地图识别模型",
+    "size": 213032,
+    "roots": [
+      "engine/models_b4/maprow.onnx"
+    ]
+  }
+]

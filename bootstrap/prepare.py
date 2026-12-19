@@ -21,7 +21,14 @@ ROOT = HERE.parent
 
 @functools.cache
 def approved():
-    return {line[66:]: line[:64] for line in (HERE / 'runtime.sha256').read_text('utf8').splitlines()}
+    manifest = HERE / 'packed.sha256'
+    if not manifest.is_file():
+        manifest = HERE / 'runtime.sha256'
+    return {line[66:]: line[:64] for line in manifest.read_text('utf8').splitlines()}
+
+
+def progress(name, phase, received=0):
+    print(f'@component\t{name}\t{phase}\t{received}', flush=True)
 
 
 def digest(path, algorithm='sha256'):
@@ -34,14 +41,14 @@ def download(url, part, name, size):
         with urllib.request.urlopen(url, timeout=45) as source, part.open('xb') as dest:
             if not source.url.startswith('https://'):
                 raise ValueError('重定向缺少 HTTPS')
-            total = size or int(source.getheader('Content-Length', '0'))
+            progress(name, '下载中')
             last = 0
             while chunk := source.read(262144):
                 dest.write(chunk)
                 if dest.tell() > (size or 150_000_000):
                     raise ValueError('文件过大')
-                if time.monotonic() - last > 2:
-                    print(f'{name}    {dest.tell()/1048576:.1f} / {total/1048576:.1f} MB', flush=True)
+                if time.monotonic() - last >= .15:
+                    progress(name, '下载中', dest.tell())
                     last = time.monotonic()
     except urllib.error.URLError:
         # Schannel can retrieve intermediate certificates missing from OpenSSL's store.
@@ -49,11 +56,17 @@ def download(url, part, name, size):
         curl = Path(os.environ['SystemRoot']) / 'System32/curl.exe'
         if not curl.is_file():
             raise
-        print(f'{name}    正在使用 Windows 的 HTTPS 连接重试', flush=True)
-        process = subprocess.run([str(curl), '-q', '--proto', '=https', '--proto-redir', '=https',
+        progress(name, '切换下载线路')
+        process = subprocess.Popen([str(curl), '-q', '--proto', '=https', '--proto-redir', '=https',
                                   '--fail', '--silent', '--location', '--connect-timeout', '20',
                                   '--max-time', '900', '--max-filesize', str(size or 150_000_000),
                                   '--output', str(part), url], creationflags=subprocess.CREATE_NO_WINDOW)
+        while process.poll() is None:
+            try:
+                progress(name, '下载中', part.stat().st_size)
+            except FileNotFoundError:
+                pass
+            time.sleep(.2)
         if process.returncode:
             raise OSError(f'Windows HTTPS 下载失败，curl 退出码 {process.returncode}')
 
@@ -68,12 +81,17 @@ def fetch(url, expected, cache, size=None):
     cache.mkdir(parents=True, exist_ok=True)
     file = cache / name
     if file.is_file() and digest(file, algorithm) == expected:
+        progress(name, '使用缓存', file.stat().st_size)
         return file
     for attempt in range(3):
         try:
             with tempfile.TemporaryDirectory(dir=cache) as temp:
                 part = Path(temp) / 'download'
+                progress(name, '正在连接' if attempt == 0 else f'重试 {attempt}/2')
                 download(url, part, name, size)
+                if size and part.stat().st_size != size:
+                    raise ValueError('下载长度不符')
+                progress(name, '校验中', part.stat().st_size)
                 if digest(part, algorithm) != expected:
                     raise ValueError('摘要不匹配')
                 part.replace(file)
@@ -85,7 +103,10 @@ def fetch(url, expected, cache, size=None):
 
 
 def place(source, target):
-    expected = approved()[target.relative_to(ROOT).as_posix()]
+    # Production installs extract only pinned binary/data files from each archive.
+    expected = approved().get(target.relative_to(ROOT).as_posix())
+    if expected is None:
+        return
     if target.is_file() and digest(target) == expected:
         return
     target.parent.mkdir(exist_ok=True, parents=True)
@@ -147,26 +168,52 @@ def install_npm(folder, file):
                 place(source, target_for('engine/' + folder + '/' + name))
 
 
-def prepare(cache):
-    wheels = json.loads((HERE / 'wheels.json').read_text('utf8'))
-    models = json.loads((HERE / 'models.json').read_text('utf8'))
+def jobs():
+    for wheel in json.loads((HERE / 'wheels.json').read_text('utf8')):
+        yield 'wheel', wheel['url'], wheel['sha256'], wheel['name']
     packages = json.loads((ROOT / 'engine/package-lock.json').read_text('utf8'))['packages']
-    for index, wheel in enumerate(wheels, 1):
-        print(f'Python {index}/{len(wheels)}    {wheel["name"]}', flush=True)
-        install_wheel(wheel['name'], fetch(wheel['url'], wheel['sha256'], cache, wheel['size']))
-    for index, (folder, info) in enumerate(packages.items()):
+    for folder, info in packages.items():
         if not folder:
             continue
         if not folder.startswith('node_modules/') or not info['integrity'].startswith('sha512-'):
             raise ValueError(folder)
-        print(f'npm {index}/{len(packages)-1}    {folder}', flush=True)
-        expected = base64.b64decode(info['integrity'][7:], validate=True).hex()
-        install_npm(folder, fetch(info['resolved'], expected, cache))
-    for index, model in enumerate(models, 1):
-        print(f'识别模型 {index}/{len(models)}    {model["name"]}', flush=True)
-        file = fetch(model['url'], model['sha256'], cache, model['size'])
-        with file.open('rb') as source:
-            place(source, target_for(model['path']))
+        yield 'npm', info['resolved'], base64.b64decode(info['integrity'][7:], validate=True).hex(), folder
+    for model in json.loads((HERE / 'models.json').read_text('utf8')):
+        yield 'model', model['url'], model['sha256'], model['path']
+
+
+def members(item):
+    for path, expected in approved().items():
+        if any(path == root or (root.endswith(('/', '-')) and path.startswith(root))
+               for root in item['roots']):
+            yield target_for(path), expected
+
+
+def prepare(cache):
+    plan = {item['file']: item for item in json.loads((HERE / 'downloads.json').read_text('utf8'))}
+    for kind, url, expected, target in jobs():
+        name = url.rsplit('/', 1)[1]
+        if name not in plan:  # Build-only package, already compiled into the app.
+            continue
+        item = plan[name]
+        files = list(members(item))
+        if not files:
+            continue
+        if all(path.is_file() and digest(path) == check for path, check in files):
+            progress(name, '本机已就绪', item['size'])
+            continue
+        file = fetch(url, expected, cache, item['size'])
+        progress(name, '安装中', item['size'])
+        if kind == 'wheel':
+            install_wheel(target, file)
+        elif kind == 'npm':
+            install_npm(target, file)
+        else:
+            with file.open('rb') as source:
+                place(source, target_for(target))
+        if any(not path.is_file() or digest(path) != check for path, check in files):
+            raise ValueError(f'{name} 安装校验失败')
+        progress(name, '已完成', item['size'])
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ namespace S3Studio
         static readonly string marker = Path.Combine(root, ".runtime-ready");
         static readonly string log = Path.Combine(root, "bootstrap.log");
         static readonly string cache = Path.Combine(Program.Home, "Downloads");
-        static readonly string manifest = Path.Combine(script, "runtime.sha256");
+        static readonly string manifest = Path.Combine(script, "packed.sha256");
         static readonly string legacy = Path.Combine(script, "legacy.sha256");
 
         static string Hash(string path)
@@ -70,32 +70,118 @@ namespace S3Studio
             if (!File.Exists(marker)) return false;
             string current = File.ReadAllText(marker);
             string list = File.Exists(Path.Combine(root, "runtime", "python312._pth")) ? manifest : legacy;
+            if (list == manifest && !File.Exists(Path.Combine(root, "runtime", "python312.zip"))) return false;
             if (Hash(list) != current) return false;
             return File.ReadLines(list).All(line => File.Exists(Path.Combine(root, line.Substring(66))));
         }
 
-        static void Python()
+        internal sealed class Component
+        {
+            public string file { get; set; }
+            public string label { get; set; }
+            public long size { get; set; }
+        }
+
+        internal sealed class Progress
+        {
+            readonly Component[] items;
+            readonly long total;
+            public string Heading = "正在准备剪辑环境", FileName = "", Detail = "正在检查本机组件…", Count = "";
+            public int Percent = -1;
+            public Progress(string path)
+            {
+                items = new JavaScriptSerializer().Deserialize<Component[]>(File.ReadAllText(path));
+                total = items.Sum(x => x.size);
+                if (items.Length == 0 || total <= 0) throw new InvalidDataException("组件清单为空");
+            }
+
+            public void Update(string line)
+            {
+                if (!line.StartsWith("@component\t", StringComparison.Ordinal))
+                {
+                    Detail = line;
+                    if (line == "运行环境已就绪。")
+                    {
+                        Heading = "剪辑环境已就绪";
+                        Count = items.Length + " / " + items.Length;
+                        FileName = "";
+                        Percent = 100;
+                    }
+                    else if (line == "校验安装文件")
+                    {
+                        Heading = "正在校验安装文件";
+                        FileName = "";
+                        Detail = "所有组件已处理，正在核对文件完整性…";
+                    }
+                    return;
+                }
+                var parts = line.Split('\t');
+                long done;
+                if (parts.Length != 4 || !Int64.TryParse(parts[3], out done)) return;
+                int i = Array.FindIndex(items, x => x.file == parts[1]);
+                if (i < 0) return;
+                var item = items[i];
+                string phase = parts[2];
+                done = Math.Max(0, Math.Min(done, item.size));
+                Heading = phase + "   ·   " + item.label;
+                FileName = item.file;
+                Count = (i+1) + " / " + items.Length;
+                Detail = item.size > 0 ? String.Format("当前文件  {0}%     {1:0.00} / {2:0.00} MiB",
+                    done * 100 / item.size, done / 1048576.0, item.size / 1048576.0) : "当前文件  N/A";
+                Percent = Math.Min(99, (int)((items.Take(i).Sum(x => x.size) + done)*100/total));
+            }
+        }
+
+        static void Python(Action<string> report)
         {
             string file = Path.Combine(cache, PythonZip);
+            Action<string, long> tick = (phase, bytes) => report("@component\t" + PythonZip + "\t" + phase + "\t" + bytes);
             if (!File.Exists(file) || Hash(file) != PythonHash)
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 string part = file + "." + Guid.NewGuid().ToString("N");
                 try
                 {
-                    using (var client = new WebClient()) client.DownloadFile(PythonUrl, part);
+                    tick("正在连接", 0);
+                    var request = (HttpWebRequest)WebRequest.Create(PythonUrl);
+                    request.Timeout = 45000;
+                    request.ReadWriteTimeout = 45000;
+                    using (var response = request.GetResponse())
+                    using (var input = response.GetResponseStream())
+                    using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        if (response.ResponseUri.Scheme != "https") throw new IOException("Python 下载地址无效");
+                        var buf = new byte[131072];
+                        var clock = Stopwatch.StartNew();
+                        int n;
+                        tick("下载中", 0);
+                        while ((n = input.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            if (output.Position + n > 11133606) throw new IOException("Python 压缩包大小异常");
+                            output.Write(buf, 0, n);
+                            if (clock.ElapsedMilliseconds >= 150)
+                            {
+                                tick("下载中", output.Position);
+                                clock.Restart();
+                            }
+                        }
+                        tick("校验中", output.Position);
+                    }
                     if (Hash(part) != PythonHash) throw new IOException("Python 压缩包校验失败。");
                     if (File.Exists(file)) File.Delete(file);
                     File.Move(part, file);
                 }
                 finally { if (File.Exists(part)) File.Delete(part); }
             }
+            else tick("使用缓存", new FileInfo(file).Length);
+            tick("安装中", new FileInfo(file).Length);
             string target = Path.Combine(root, "runtime");
             Directory.CreateDirectory(target);
             using (var zip = ZipFile.OpenRead(file))
                 foreach (var entry in zip.Entries)
                 {
                     if (entry.Name != entry.FullName) throw new IOException("Python 文件名异常。");
+                    if (entry.Name == "python312.zip") continue; // Shipped bytecode-only in both installers.
                     string output = Path.Combine(target, entry.Name);
                     entry.ExtractToFile(output, true);
                 }
@@ -107,11 +193,11 @@ namespace S3Studio
             Directory.CreateDirectory(cache);
             if (!Matches(manifest, true))
             {
-                report("获取并校验嵌入式 Python 3.12.10    www.python.org");
-                Python();
+                Python(report);
             }
+            else report("@component\t" + PythonZip + "\t本机已就绪\t11133606");
             string python = Path.Combine(root, "runtime", "python.exe");
-            var options = new ProcessStartInfo(python, "-I -B -X utf8 \"bootstrap\\prepare.py\" \"" + cache + "\"") {
+            var options = new ProcessStartInfo(python, "-I -B -X utf8 \"bootstrap\\prepare.pyc\" \"" + cache + "\"") {
                 UseShellExecute=false, CreateNoWindow=true, WorkingDirectory=root,
                 RedirectStandardOutput=true, StandardOutputEncoding=Encoding.UTF8,
                 RedirectStandardError=true, StandardErrorEncoding=Encoding.UTF8
@@ -153,6 +239,8 @@ namespace S3Studio
                     {
                         File.WriteAllText(log, "", Encoding.UTF8);
                         report("检查本机组件…");
+                        if (!File.Exists(Path.Combine(root, "runtime", "python312.zip")))
+                            throw new IOException("缺少内置标准库，请用同版本安装包修复。");
                         if (File.Exists(marker)) File.Delete(marker);
                         string list = manifest;
                         if (!File.Exists(Path.Combine(root, "runtime", "python312._pth")) && Matches(legacy))
@@ -179,19 +267,39 @@ namespace S3Studio
             Exception failure = null;
             using (var window = new Form {
                 Text=Program.Product, StartPosition=FormStartPosition.CenterScreen, ControlBox=false,
-                FormBorderStyle=FormBorderStyle.FixedDialog, ClientSize=new Size(590,146),
-                AutoScaleMode=AutoScaleMode.Dpi, Font=new Font("Microsoft YaHei UI",10)
+                FormBorderStyle=FormBorderStyle.FixedDialog, ClientSize=new Size(616,222),
+                AutoScaleMode=AutoScaleMode.Dpi, Font=new Font("Microsoft YaHei UI",10),
+                BackColor=Art.Canvas, ForeColor=Art.Text
             })
             {
                 Program.Theme(window);
-                var label = new Label { AutoEllipsis=true, Left=24, Top=63, Width=542, Height=30, Text="检查本机组件…" };
-                window.Controls.Add(new Label { Text="正在准备剪辑环境，缺少的组件将从上游下载", Left=24, Top=24, Width=542, Height=30 });
-                window.Controls.Add(label);
-                window.Controls.Add(new ProgressBar { Style=ProgressBarStyle.Marquee, Left=24, Top=103, Width=542, Height=10 });
+                var progress = new Progress(Path.Combine(script, "downloads.json"));
+                var heading = new Label { AutoEllipsis=true, Left=26, Top=24, Width=455, Height=32,
+                    Font=new Font(window.Font.FontFamily,13,FontStyle.Bold), Text=progress.Heading };
+                var count = new Label { Left=478, Top=24, Width=110, Height=30, ForeColor=Art.Blue,
+                    TextAlign=ContentAlignment.MiddleRight };
+                var name = new Label { Left=26, Top=64, Width=562, Height=27, ForeColor=Art.Subtle, AutoEllipsis=true };
+                var detail = new Label { Left=26, Top=97, Width=562, Height=25, Text=progress.Detail, AutoEllipsis=true };
+                var bar = new ProgressBar { Style=ProgressBarStyle.Marquee, Left=28, Top=143, Width=560, Height=10 };
+                var overall = new Label { Left=26, Top=167, Width=560, Height=28, ForeColor=Art.Subtle,
+                    Text="总进度   N/A", TextAlign=ContentAlignment.MiddleRight };
+                window.Controls.AddRange(new Control[]{ heading, count, name, detail, bar, overall });
                 window.Shown += async delegate {
                     try
                     {
-                        await Task.Run(() => Prepare(false, line => window.Invoke(new Action(() => label.Text = line))));
+                        await Task.Run(() => Prepare(false, line => window.Invoke(new Action(() => {
+                            progress.Update(line);
+                            heading.Text = progress.Heading;
+                            count.Text = progress.Count;
+                            name.Text = progress.FileName;
+                            detail.Text = progress.Detail;
+                            if (progress.Percent >= 0)
+                            {
+                                bar.Style = ProgressBarStyle.Continuous;
+                                bar.Value = progress.Percent;
+                                overall.Text = "总进度   " + progress.Percent + "%";
+                            }
+                        }))));
                     }
                     catch (Exception ex) { failure = ex; }
                     window.Close();

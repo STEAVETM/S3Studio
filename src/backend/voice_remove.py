@@ -2,6 +2,7 @@
 from pathlib import Path
 import os, subprocess
 from refine import np
+from runtime_assets import deno_entry
 
 ROOT = Path(__file__).resolve().parent
 BLOCK = 8 * 480
@@ -29,8 +30,10 @@ def estimates(source):
     # One state per active clip. No media paths, filesystem writes or network
     # access granted to the child. The first two frames belong to pre-roll.
     exe = ROOT / 'engine/node_modules/@deno/win32-x64/deno.exe'
+    entry = deno_entry('voice', str(ROOT/'voice_worker.js'))
+    reads = [str(ROOT/'rnnoise.wasm')] + entry[1:2]
     args = [str(exe), 'run', '--quiet', '--no-prompt', '--no-config', '--no-lock', '--cached-only',
-            '--allow-read='+str(ROOT/'rnnoise.wasm').replace(',',',,'), str(ROOT/'voice_worker.js')]
+            '--allow-read='+','.join(p.replace(',',',,') for p in reads), *entry]
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),
                           env=dict(os.environ, DENO_NO_UPDATE_CHECK='1')) as child:

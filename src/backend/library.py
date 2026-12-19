@@ -5,6 +5,7 @@ import disk_guard
 from fractions import Fraction
 from collections import defaultdict,deque
 import catalog,environment
+from runtime_assets import deno_entry
 from refine import ROOT,describe,refine,slides,align
 from task_eta import Estimate
 ENGINE=ROOT/'engine'
@@ -613,7 +614,7 @@ class Library:
     def scan(self,i,p,pipe):
         duration=0 if pipe else self.job(i)['meta'].get('duration') or 0
         hints=self.feed_hints[i]=[]
-        cmd=[str(DENO),'run','--no-prompt','--cached-only','--allow-read','--allow-env','--allow-ffi','--allow-run='+str(FF),'--allow-sys','markers.ts','pipe:0' if pipe else str(p)]
+        cmd=[str(DENO),'run','--no-prompt','--cached-only','--no-lock','--allow-read','--allow-env','--allow-ffi','--allow-run='+str(FF),'--allow-sys',*deno_entry('markers','markers.ts'),'pipe:0' if pipe else str(p)]
         # Without Node on PATH, Deno may hard-link its executable into DENO_DIR.
         # Share only the runtime cache across scans, never put it in a project.
         cache=(environment.home()/'Cache'/'deno-2.9.9').resolve()

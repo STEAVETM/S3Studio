@@ -1,7 +1,7 @@
 # Windows PowerShell 5.1 or newer. Only the application-local SDK files are used.
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$work = Join-Path $repo 'work/v2028/native'
+$work = Join-Path $repo 'work/v2029/native'
 $dist = Join-Path $work 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 $version = '1.0.4402.50'

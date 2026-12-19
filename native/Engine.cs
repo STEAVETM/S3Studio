@@ -52,7 +52,7 @@ namespace S3Studio
         public async Task StartAsync()
         {
             string python = Path.Combine(Program.Root, "runtime", request.Library ? "python.exe" : "pythonw.exe");
-            string app = Path.Combine(Program.Root, request.Library ? "library_host.py" : "app.py");
+            string app = Path.Combine(Program.Root, request.Library ? "library_host.pyc" : "app.pyc");
             if (!File.Exists(python) || !File.Exists(app))
                 throw new IOException("找不到随应用安装的剪辑引擎，请重新安装 S3 Studio 2。");
             Directory.CreateDirectory(Path.GetDirectoryName(readyPath));

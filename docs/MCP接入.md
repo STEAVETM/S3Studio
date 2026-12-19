@@ -9,7 +9,7 @@
 ~~~powershell
 $studio = Join-Path $env:LOCALAPPDATA 'Programs\S3Studio2'
 $python = Join-Path $studio 'runtime\python.exe'
-$connect = Join-Path $studio 'connect_codex.py'
+$connect = Join-Path $studio 'connect_codex.pyc'
 & $python -I -B -X utf8 $connect
 ~~~
 
@@ -35,7 +35,7 @@ codex mcp remove s3studio2_desktop
 若没有 codex.exe，可将预览的 TOML 合并到 Codex 的 config.toml，保留其他配置。工作台的 Agent 面板可以复制 TOML 或通用 JSON。其他支持 stdio 的客户端可用下列命令生成 JSON。配置内含本机绝对路径，勿直接分享。
 
 ~~~powershell
-& $python -I -B -X utf8 (Join-Path $studio 'mcp_server.py') --print-config json
+& $python -I -B -X utf8 (Join-Path $studio 'mcp_server.pyc') --print-config json
 ~~~
 
 ## 后台剪辑 · s3studio2_headless

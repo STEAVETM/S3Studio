@@ -4,10 +4,20 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 
 [下载 Windows x64 安装包和 SHA-256 校验文件](https://github.com/STEAVETM/S3Studio/releases) · [使用说明](docs/使用说明.md) · [剪辑工作流](docs/剪辑工作流.md) · [版本记录](CHANGELOG.md) · [第三方声明](THIRD_PARTY.md)
 
+## 选择安装包
+
+| 文件 | 建议用途 |
+|---|---|
+| **Lite 轻量版** | 已安装用户升级，或可以访问依赖下载源的新用户。首次运行会校验并补齐缺少的组件。 |
+| **Full 完整版** | 首次安装、网络受限或需要离线准备剪辑环境。已包含应用所需运行组件和识别模型。 |
+| **Source.zip** | 开发、审阅和自行构建。日常使用无需下载。 |
+
+两版功能、工程格式、安装位置相同，任选其一即可覆盖升级。两份安装包都使用编译后的程序和运行资源，完整源码另见同版本 ZIP。
+
 ## 开始使用
 
 1. 校验安装包的 SHA-256，运行下载的 Windows x64 安装包。安装包未签名。系统需要 .NET Framework 4.6.2+、WebView2 和 VC++ x64 运行库。
-2. 首次启动联网准备约 335 MiB 的运行组件，预留至少 2 GB 可用空间。已有安装会先验证本机文件。使用录屏联动前请在电脑上自行安装 [OBS Studio](https://obsproject.com/download)。S3 Studio 不含 OBS，也不会代为下载或安装。剪辑已有录像无需安装 OBS。详见[依赖说明](bootstrap/README.md)。
+2. 预留至少 2 GB 可用空间。轻量版全新安装需联网获取约 335 MiB 的运行组件，准备窗口显示文件名、组件序号、当前文件百分比和总进度。完整版优先使用随包组件。使用录屏联动前请在电脑上自行安装 [OBS Studio](https://obsproject.com/download)。S3 Studio 不含 OBS，也不会代为下载或安装。剪辑已有录像无需安装 OBS。详见[依赖说明](bootstrap/README.md)。
 3. 创建工程后，在选片页导入录像，或从素材库筛选已归档的片段。也可以在工程中心单独打开素材库，直接导出到文件夹。
 4. 精剪支持 V1–V5、A1–A3 和 S1 字幕轨。可导入透明视频和图片，叠加文字、应用色度键、添加节拍触发和转场。导出前在节目监视器逐帧检查。
 5. 在精剪的节目监视器点「封面编辑」，截取当前画面或导入图片，叠加内置贴纸和标题。确认后，成片使用封面作为首帧，导出目录里另有一张完整 PNG。
@@ -32,19 +42,21 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 | `stock/`、`fonts/`、`licenses/` | 内置素材、字体和许可文件 |
 | `docs/`、`tests/` | 用户文档、Python 回归测试和 `tests/ui/` 下的界面测试 |
 
-从仓库根目录运行 `build.py`。构建时会把 `src/` 下的程序文件按原文件名放入安装目录，现有 MCP 命令和启动路径保持不变。
+从仓库根目录运行 `build.py`。构建时会把 `src/` 下的程序文件按原文件名放入安装目录，安装版以编译后的 .pyc 作为 MCP 入口。若客户端仍指向旧版 mcp_server.py，请按 [MCP 接入](docs/MCP接入.md) 更新为 mcp_server.pyc。
 
 ## 从源码构建
 
 在 Windows x64 安装 Python 3.11 或更高版本、Windows PowerShell 5.1、.NET Framework 及 [NSIS 3](https://nsis.sourceforge.io/Download)。在源码根目录运行以下命令。
 
 ```powershell
-python -B -X utf8 build.py
+python -B -X utf8 build.py --edition both
 ```
 
-可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。首次构建会从 NuGet 获取固定版本的 WebView2 SDK 并校验。默认在源码目录的上一级创建 `work/v2028` 和 `outputs`。安装包只包含桌面宿主、剪辑程序、识别器源码、配置、随附资源与声明。构建不需要用户工程、录屏或旧版程序。
+可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。单独构建可选 --edition lite（默认）或 --edition full。首次构建需联网下载并校验 WebView2 SDK、esbuild、嵌入式 Python 和组件归档。可用 --cache 指定缓存目录。默认在源码目录的上一级创建 `work/v2029` 和 `outputs`。两个安装包共用编译产物，完整版本额外携带经摘要校验的二进制文件和模型。构建不需要用户工程、录屏或旧版程序。
 
 ## 回归验证
+
+完成组装后，可运行 `python -B tests/test_distribution.py ../work/v2029/public` 核对两个安装包的文件边界、摘要与下载清单。用 `git archive --format=zip --prefix=S3Studio-2.0.29/ -o ../S3Studio-2.0.29-Source.zip v2.0.29` 可单独导出源码。
 
 `test_layout.py` 直接检查源码目录、文档链接和打包清单。其余示例会加载 `$stage` 里的程序和依赖。验证本地修改时，请将 `$stage` 指向本次构建且已完成运行环境准备的测试副本。
 

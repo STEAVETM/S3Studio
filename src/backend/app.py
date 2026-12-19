@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import disk_guard,preview_cache
+from runtime_assets import asset as client_asset
 from library import *
 import integration,toolkit,filmstrip,select,editor,sequence,delivery,seekmap
 from exporter import package,latest_folder
@@ -424,19 +425,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 c=SimpleCookie(self.headers.get('Cookie',''))
                 if server.cookie not in c or c[server.cookie].value!=server.cookievalue:return self.send_error(403)
                 page='library.html' if server.standalone else 'index.html'
-                return self.send((ROOT/page).read_text(encoding='utf8').replace('__KEY__',server.token).encode(),typ='text/html; charset=utf-8')
+                return self.send(client_asset(page).decode('utf8').replace('__KEY__',server.token).encode(),typ='text/html; charset=utf-8')
             if u.path in ('/preview_load.css','/preview_load.js','/preview_reader.js','/preview.js'):
-                return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
+                return self.send(client_asset(u.path[1:]),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
             if u.path=='/preview-block':
                 if q.get('key',[''])[0]!=server.token:return self.send_error(403)
                 return self.send(server.preview.block(q['revision'][0],int(q['block'][0]),int(q.get('divisor',['2'])[0])),typ='application/octet-stream')
             if u.path=='/rnnoise.wasm':
                 return self.send((ROOT/'rnnoise.wasm').read_bytes(),typ='application/wasm')
             if u.path in ('/voice_worklet.js','/voice_core.js'):
-                return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/javascript; charset=utf-8')
+                return self.send(client_asset(u.path[1:]),typ='text/javascript; charset=utf-8')
             if u.path=='/dock':
                 if q.get('access',[''])[0]!=server.dock:return self.send_error(403)
-                return self.send((ROOT/'dock.html').read_text(encoding='utf8').replace('__KEY__',server.dock).encode(),typ='text/html; charset=utf-8')
+                return self.send(client_asset('dock.html').decode('utf8').replace('__KEY__',server.dock).encode(),typ='text/html; charset=utf-8')
             if u.path in ('/ink-map.png','/hit-rays.png','/schedule-notice.png','/disconnect-notice.png','/connection-error-notice.png',
                           '/squid-spin.png','/ink-curtain.png'):
                 return self.send((ROOT/u.path[1:]).read_bytes(),typ='image/png')
@@ -449,9 +450,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     image=public_media.thumb(item['path'],item['stamp'],item['kind'],item['a'],item['z'])
                 return self.send(image,typ='image/jpeg')
             if u.path in ('/live.js','/shared.js','/shared.css','/shared_export.js','/task_eta.js','/shared_export.css','/preferences.js','/desktop.css','/desktop.js','/studio.css','/timeline.css','/studio.js','/timeline.js','/mix.js','/mix.css','/keyframes.js','/audio_fx.js','/audio_limiter.js','/preview_fx.js','/visual_fx.js','/fine.js','/fine.css','/controls.css'):
-                return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
+                return self.send(client_asset(u.path[1:]),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
             if u.path in ('/captions.css','/captions.js','/studio16.css','/stock.js','/cover.js','/cover.css','/shortcuts.js'):
-                return self.send((ROOT/u.path[1:]).read_bytes(),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
+                return self.send(client_asset(u.path[1:]),typ='text/css; charset=utf-8' if u.path.endswith('css') else 'text/javascript; charset=utf-8')
             if u.path in ('/cover-image','/cover-preview','/cover-frame','/cover-font'):
                 if q.get('key',[''])[0]!=server.token:return self.send_error(403)
                 if u.path=='/cover-font':

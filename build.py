@@ -1,4 +1,4 @@
-"""Build the Windows x64 online installer from this source tree.
+"""Build the Windows x64 Lite and Full installers from this source tree.
 
 Python 3.11+, Windows PowerShell, .NET Framework 4.6.2+ and NSIS 3.
 No npm install, pip install, previous Studio installation or user profile required.
@@ -13,10 +13,10 @@ import subprocess
 
 SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
-WORK = ROOT / 'work/v2028'
+WORK = ROOT / 'work/v2029'
 BUILD = WORK / 'public'
 STAGE = BUILD / 'stage'
-OUTPUT = ROOT / 'outputs/S3Studio-2.0.28-Windows-x64.exe'
+OUTPUT = ROOT / 'outputs/S3Studio-2.0.29-Lite-Windows-x64.exe'
 NATIVE = {
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll', 'WebView2.LICENSE.txt', 'WebView2.NOTICE.txt',
@@ -139,7 +139,7 @@ def uninstall_manifest(paths):
             if (len(digest) != 64 or not relative.startswith(('runtime/', 'lib/', 'inference/', 'engine/', 'bin/'))
                     or '\\' in relative or '..' in Path(relative).parts or any(c in relative for c in '"*:?\r\n')):
                 raise ValueError(row)
-            if relative in paths:
+            if relative in paths and relative != 'runtime/python312.zip':
                 raise ValueError('Private runtime file in public payload ' + relative)
             names.add(relative)
     directories = {parent for name in names for parent in Path(name).parents if parent != Path('.')}
@@ -150,10 +150,24 @@ def uninstall_manifest(paths):
             f.write('RMDir "$INSTDIR\\' + str(path).replace('$', '$$') + '"\n')
 
 
-def stage():
+def stage(cache):
     subprocess.run([shutil.which('pwsh.exe') or 'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File',
                     str(SRC / 'native/build.ps1')], check=True)
-    paths = collect()
+    from release_payload import assemble, DEV
+    sources = collect()
+    BUILD.mkdir(exist_ok=True, parents=True)
+    binaries = BUILD / 'payload'
+    paths, packed = assemble(sources, WORK, cache, WORK/'compiled', binaries)
+    for path in binaries.rglob('*'):
+        if (path.is_symlink() or not path.resolve().is_relative_to(binaries.resolve())
+                or path.is_file() and (path.stat().st_nlink != 1 or
+                sha(path) != packed.get(path.relative_to(binaries).as_posix()))):
+            raise ValueError('Unexpected offline payload file: '+str(path))
+    # Retire previous flat app scripts on upgrades. Never touch user projects.
+    with (BUILD/'retire.nsh').open('w', encoding='utf-8-sig') as f:
+        for name in sorted(sources):
+            if Path(name).suffix in DEV:
+                f.write('Delete "$INSTDIR\\' + str(Path(name)).replace('$', '$$') + '"\n')
     STAGE.mkdir(parents=True, exist_ok=True)
     for entry in STAGE.rglob('*'):
         if entry.is_symlink() or not entry.resolve().is_relative_to(STAGE.resolve()) or (
@@ -178,19 +192,28 @@ def stage():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--nsis', type=Path, help='path to makensis.exe')
-    parser.add_argument('--output', type=Path, default=OUTPUT, help='installer filename')
+    parser.add_argument('--cache', type=Path, default=WORK/'archives')
+    parser.add_argument('--edition', choices=('lite','full','both'), default='lite')
+    parser.add_argument('--output', type=Path, help='filename for a single installer')
     parser.add_argument('--stage', action='store_true', help='only build staging files')
     args = parser.parse_args()
     if not args.stage:
         compiler = nsis(args.nsis)
-    stage()
+    stage(args.cache.resolve())
     if args.stage:
         return
-    output = args.output.resolve()
-    if output.is_relative_to(STAGE) or output.suffix.lower() != '.exe':
+    if args.edition == 'both' and args.output:
+        parser.error('Use --output with one edition')
+    for edition in (('lite', 'full') if args.edition == 'both' else (args.edition,)):
+        filename = OUTPUT.name.replace('-Lite-', '-'+edition.title()+'-')
+        pack(compiler, (args.output or OUTPUT.with_name(filename)).resolve(), edition)
+
+
+def pack(compiler, output, edition):
+    if output.is_relative_to(BUILD) or output.suffix.lower() != '.exe':
         raise ValueError('Choose an installer .exe path outside the staging directory')
     output.parent.mkdir(exist_ok=True, parents=True)
-    subprocess.run([str(compiler), '/INPUTCHARSET', 'UTF8', '/V2',
+    subprocess.run([str(compiler), '/INPUTCHARSET', 'UTF8', '/V2', '/DEDITION_'+edition.upper(),
                     '/DOUTPUT_FILE=' + str(output), 'setup.nsi'], cwd=BUILD, check=True)
     digest = sha(output)
     output.with_suffix('.exe.sha256').write_text(f'{digest}  {output.name}\n', encoding='utf8')

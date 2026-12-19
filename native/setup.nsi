@@ -7,7 +7,7 @@ Name "S3 Studio 2"
 !define MUI_ICON "native\S3Studio2.ico"
 !define MUI_UNICON "native\S3Studio2.ico"
 !ifndef OUTPUT_FILE
-!define OUTPUT_FILE "..\..\outputs\S3Studio-Setup-2.0.28-x64.exe"
+!define OUTPUT_FILE "..\..\outputs\S3Studio-Setup-2.0.29-x64.exe"
 !endif
 OutFile "${OUTPUT_FILE}"
 RequestExecutionLevel user
@@ -15,15 +15,21 @@ InstallDir "$LOCALAPPDATA\Programs\S3Studio2"
 SetCompressor /FINAL zlib
 SetCompress auto
 CRCCheck force
-VIProductVersion "2.0.28.0"
+VIProductVersion "2.0.29.0"
 VIAddVersionKey "ProductName" "S3 Studio 2"
 VIAddVersionKey "FileDescription" "S3 Studio 2 安装程序 (x64)"
-VIAddVersionKey "FileVersion" "2.0.28"
+VIAddVersionKey "FileVersion" "2.0.29"
 VIAddVersionKey "LegalCopyright" "S3 Studio contributors"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\S3Studio2"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "安装 S3 Studio 2"
-!define MUI_WELCOMEPAGE_TEXT "独立工程、OBS 录屏分析、音乐粗剪与多轨精剪。可与 1.1 并存。卸载保留工程和个人设置。$\r$\n$\r$\n桌面版需要 .NET Framework 4.6.2 及以上、WebView2 和 VC++ x64 运行库。缺少后两项时可打开微软官方下载页。$\r$\n$\r$\n首次启动会检查本机组件，缺少时从 Python、PyPI、npm 和 GitHub 联网下载约 335 MB。建议预留 2 GB。使用录屏功能时，请在电脑上自行安装 OBS Studio。剪辑已有录像无需安装 OBS。"
+!ifdef EDITION_FULL
+!define MUI_WELCOMEPAGE_TITLE "安装 S3 Studio 2 完整版"
+!define S3_COMPONENTS "已包含剪辑与识别组件，首次启动无需下载这些依赖。适合首次安装、网络不稳定或离线使用。"
+!else
+!define MUI_WELCOMEPAGE_TITLE "安装 S3 Studio 2 轻量版"
+!define S3_COMPONENTS "适合已有用户升级，也支持首次安装。首次启动先检查本机组件，缺少时联网下载，最多约 335 MiB。"
+!endif
+!define MUI_WELCOMEPAGE_TEXT "${S3_COMPONENTS}$\r$\n$\r$\n两版功能一致，只需安装一个。升级会保留工程和个人设置。$\r$\n$\r$\n需要 .NET Framework 4.6.2+、WebView2 和 VC++ x64 运行库。录屏联动请自行安装 OBS Studio。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN
@@ -80,7 +86,13 @@ Section
   IfFileExists "$INSTDIR\S3Studio2.exe" 0 +2
   Delete "$INSTDIR\mask_preview.js"
   Delete "$INSTDIR\.runtime-ready"
+  ${If} ${FileExists} "$INSTDIR\S3Studio2.exe"
+    !include "retire.nsh"
+  ${EndIf}
   File /r "stage\*.*"
+  !ifdef EDITION_FULL
+    File /r "payload\*.*"
+  !endif
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   StrCmp $Isolated "1" sandbox
   SetRegView 64
@@ -106,7 +118,7 @@ Section
   CreateShortcut "$SMPROGRAMS\S3 Studio 2.lnk" "$INSTDIR\S3Studio2.exe"
   CreateShortcut "$DESKTOP\S3 Studio 2.lnk" "$INSTDIR\S3Studio2.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "S3 Studio 2"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "2.0.28"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "2.0.29"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\S3Studio2.exe,0"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
