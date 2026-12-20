@@ -18,9 +18,9 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyProduct("S3 Studio 2")]
 [assembly: AssemblyCompany("S3 Studio contributors")]
 [assembly: AssemblyCopyright("S3 Studio contributors")]
-[assembly: AssemblyVersion("2.0.31.0")]
-[assembly: AssemblyFileVersion("2.0.31.0")]
-[assembly: AssemblyInformationalVersion("2.0.31")]
+[assembly: AssemblyVersion("2.0.32.0")]
+[assembly: AssemblyFileVersion("2.0.32.0")]
+[assembly: AssemblyInformationalVersion("2.0.32")]
 [assembly: TargetFramework(".NETFramework,Version=v4.6.2")]
 
 namespace S3Studio
@@ -208,6 +208,14 @@ namespace S3Studio
                 try
                 {
                     if (args.Length == 1 && args[0] == "--check-runtime") return RuntimePresent() ? 0 : 2;
+                    Mutex migration;
+                    if (Mutex.TryOpenExisting(@"Local\S3Studio2Migrating", out migration))
+                    {
+                        migration.Dispose();
+                        throw new IOException("位置迁移正在进行，请完成后再打开软件。");
+                    }
+                    if (File.Exists(Path.Combine(Home, "MigrationPending.json")))
+                        throw new IOException("上次位置切换尚未完成，请运行独立的 S3 Studio 迁移工具恢复原配置。");
                     if (prepare) { Bootstrap.Prepare(true); return 0; }
                     if (!picker && args.Length > 0) request = Request.Parse(args);
                     Application.EnableVisualStyles();

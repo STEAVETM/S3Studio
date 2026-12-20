@@ -15,10 +15,10 @@ SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
 # The work directory may be a junction to a separate build volume.
 WORK_ROOT = (ROOT / 'work').resolve()
-WORK = WORK_ROOT / 'v2031'
+WORK = WORK_ROOT / 'v2032'
 BUILD = WORK / 'public'
 STAGE = BUILD / 'stage'
-OUTPUT = ROOT / 'outputs/S3Studio-2.0.31-Lite-Windows-x64.exe'
+OUTPUT = ROOT / 'outputs/S3Studio-2.0.32-Lite-Windows-x64.exe'
 NATIVE = {
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll', 'WebView2.LICENSE.txt', 'WebView2.NOTICE.txt',
@@ -90,6 +90,8 @@ def collect_sources():
         for file in (SRC / folder).iterdir():
             if not file.is_file() or file.suffix.lower() not in extensions:
                 continue
+            if folder == 'src/backend' and file.name in ('migration.py', 'migration_refs.py', 'migration_windows.py'):
+                continue  # Independent relocation tool, never part of the editor or patch.
             if file.name.startswith('test_') or file.name.casefold() in reserved:
                 raise ValueError('Unexpected or duplicate application file ' + str(file))
             reserved.add(file.name.casefold())
@@ -191,6 +193,7 @@ def stage(cache):
     shutil.copyfile(SRC / 'native/setup.nsi', BUILD / 'setup.nsi')
     (BUILD / 'native').mkdir(exist_ok=True)
     shutil.copyfile(WORK / 'native/S3Studio2.ico', BUILD / 'native/S3Studio2.ico')
+    shutil.copyfile(WORK / 'native/SetupPaths.exe', BUILD / 'native/SetupPaths.exe')
     print(len(paths), 'files staged at', STAGE, flush=True)
 
 

@@ -17,18 +17,29 @@ using Microsoft.Win32.SafeHandles;
 internal static partial class Patch
 {
     const string Host = "S3Studio2.exe";
+    static string Root;
 #if PATCH_TEST
     // The test program can only see a sibling fixture. No profile or registry access.
-    static readonly string Root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "install");
+    static string Location() { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "自选目录 Studio"); }
     static readonly string VersionFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "version");
     const string Running = @"Local\S3Studio2PatchTestRunning";
     static string Version() { return File.ReadAllText(VersionFile); }
     static void Register(string value) { File.WriteAllText(VersionFile, value); }
 #else
-    static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\S3Studio2");
     const string Running = @"Local\S3Studio2Running";
     const string Uninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\S3Studio2";
+
+    static string Location()
+    {
+        using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var key = user.OpenSubKey(Uninstall))
+        {
+            if (key == null || !(key.GetValue("InstallLocation") is string)
+                || key.GetValueKind("InstallLocation") != RegistryValueKind.String)
+                throw WrongVersion();
+            return key.GetValue("InstallLocation") as string;
+        }
+    }
 
     static RegistryKey Registration(bool writable)
     {
@@ -37,7 +48,11 @@ internal static partial class Patch
             key = user.OpenSubKey(Uninstall, writable);
         if (key == null) throw WrongVersion();
         if (!String.Equals(key.GetValue("InstallLocation") as string, Root, StringComparison.OrdinalIgnoreCase)
-            || (string)key.GetValue("DisplayName") != "S3 Studio 2")
+            || (string)key.GetValue("DisplayName") != "S3 Studio 2"
+            || !String.Equals(key.GetValue("UninstallString") as string,
+                              "\"" + Path.Combine(Root, "Uninstall.exe") + "\"", StringComparison.OrdinalIgnoreCase)
+            || !String.Equals(key.GetValue("DisplayIcon") as string,
+                              Path.Combine(Root, Host) + ",0", StringComparison.OrdinalIgnoreCase))
         {
             key.Dispose();
             throw WrongVersion();
@@ -62,7 +77,21 @@ internal static partial class Patch
 
     static Failure WrongVersion()
     {
-        return new Failure(2, "请先安装 S3 Studio " + Before + " 轻量版或完整版，再运行此补丁。");
+        return new Failure(2, "未找到受支持的 S3 Studio 安装。此补丁仅适用于 " +
+                           String.Join(" 或 ", Baselines) + " 的轻量版和完整版。");
+    }
+
+    static void CheckBaseline(string version)
+    {
+        if (version == After) throw new Failure(2, "S3 Studio 已是 " + After + "，无需重复安装。");
+        if (Array.IndexOf(Baselines, version) < 0)
+            throw new Failure(2, "当前版本 " + (version ?? "未知") + " 不适用此补丁。\n" +
+                "可直接升级到 " + After + " 的版本为 " + String.Join("、", Baselines) +
+                "。请从发布页选择匹配的更新。");
+        string host = Path.Combine(Root, Host);
+        if (!File.Exists(host) || (File.GetAttributes(host) & FileAttributes.ReparsePoint) != 0 ||
+            FileVersionInfo.GetVersionInfo(host).ProductVersion != version)
+            throw new Failure(4, "启动程序缺失或与安装记录不一致。请先修复原安装，再运行补丁。");
     }
 
     static void CheckIdle()
@@ -167,7 +196,7 @@ internal static partial class Patch
         }
     }
 
-    static void Prepare(string work, List<Entry> changes)
+    static void Prepare(string work, List<Entry> changes, string before)
     {
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("changes"))
         {
@@ -175,7 +204,7 @@ internal static partial class Patch
             stream.Position = 0;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
-            using (var index = new StreamReader(zip.GetEntry("index").Open()))
+            using (var index = new StreamReader(zip.GetEntry("index-" + before).Open()))
             {
                 string line;
                 for (int n = 0; (line = index.ReadLine()) != null; n++)
@@ -209,12 +238,35 @@ internal static partial class Patch
             throw new InvalidDataException();
     }
 
+    static void CheckLocation()
+    {
+        if (String.IsNullOrEmpty(Root) || Root.Length <= 3 || Root[1] != ':' || Root[2] != '\\'
+            || Root.IndexOf(':', 2) >= 0 || Root.EndsWith("\\") || Path.GetFullPath(Root) != Root)
+            throw WrongVersion();
+        DriveType type = new DriveInfo(Root.Substring(0, 3)).DriveType;
+        if ((type != DriveType.Fixed && type != DriveType.Removable && type != DriveType.Ram)
+            || !Directory.Exists(Root))
+            throw WrongVersion();
+        CheckFolder(Root);
+        if (File.Exists(Path.Combine(Root, "isolated.test"))) throw WrongVersion();
+        string uninstall = Path.Combine(Root, "Uninstall.exe");
+        if (!File.Exists(uninstall) || (File.GetAttributes(uninstall) & FileAttributes.ReparsePoint) != 0)
+            throw WrongVersion();
+    }
+
     static void Apply()
     {
         CheckIdle();
-        if (!Path.IsPathRooted(Root) || Version() != Before || !Directory.Exists(Root))
-            throw WrongVersion();
-        CheckFolder(Root);
+#if !PATCH_TEST
+        string home = Environment.GetEnvironmentVariable("S3STUDIO2_HOME") ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "S3Studio2");
+        if (File.Exists(Path.Combine(home, "MigrationPending.json")))
+            throw new Failure(3, "请先用独立迁移工具恢复上次未完成的迁移。");
+#endif
+        Root = Location();
+        CheckLocation();
+        string before = Version();
+        CheckBaseline(before);
         string work = Path.Combine(Root, ".patch-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         CheckFolder(work);
@@ -223,7 +275,7 @@ internal static partial class Patch
         bool keep = false, registering = false;
         try
         {
-            Prepare(work, changes);
+            Prepare(work, changes, before);
             // Keep a mapping with the originals in case manual recovery is needed.
             using (var log = new StreamWriter(File.Open(recovery, FileMode.CreateNew, FileAccess.Write),
                                               System.Text.Encoding.UTF8))
@@ -233,7 +285,7 @@ internal static partial class Patch
                     log.WriteLine(Path.GetFileName(file.Backup) + "\t" + file.OldHash + "\t" + file.PathName);
             }
             CheckIdle();
-            if (Version() != Before) throw WrongVersion();
+            if (Version() != before) throw WrongVersion();
             // Remove the launcher first. Keep it unavailable until every other file is ready.
             var host = changes[0];
             host.Save();
@@ -260,7 +312,7 @@ internal static partial class Patch
         {
             if (registering)
             {
-                try { if (Version() != Before) Register(Before); }
+                try { if (Version() != before) Register(before); }
                 catch { keep = true; }
             }
             for (int i = changes.Count - 1; i >= 0; i--)
@@ -307,12 +359,14 @@ internal static partial class Patch
                 if (!first) throw new Failure(3, "已有一个补丁正在运行。");
                 Apply();
             }
-            message = "S3 Studio 已更新至 " + After + "。现在可以启动应用。";
+            message = "S3 Studio 已更新至 " + After + "。\n需要移动程序或数据时，请另行运行发布页中的独立迁移工具。";
         }
         catch (Failure error) { message = error.Message; code = error.Code; }
         catch (Exception error) { message = "无法完成更新，请检查文件占用、磁盘空间和权限。\n" + error.Message; code = 5; }
-        if (!quiet) MessageBox.Show(message, "S3 Studio " + After + " 增量更新",
-            MessageBoxButtons.OK, code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        if (quiet) return code;
+        string title = "S3 Studio " + After + " 增量更新";
+        MessageBox.Show(message, title, MessageBoxButtons.OK,
+                        code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         return code;
     }
 }

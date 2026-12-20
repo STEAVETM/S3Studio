@@ -1,4 +1,4 @@
-"""Build an x64 file patch from two public/ trees produced by build.py --stage."""
+"""Build one x64 patch with a verified file index for each supported release."""
 import argparse
 import hashlib
 import json
@@ -10,8 +10,8 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-FROM, TO = "2.0.30", "2.0.31"
-NAME = f"S3Studio-{TO}-Patch-from-{FROM}-Windows-x64.exe"
+BASES, TO = ("2.0.30", "2.0.31"), "2.0.32"
+NAME = f"S3Studio-{TO}-Patch-from-{'-or-'.join(BASES)}-Windows-x64.exe"
 HOST = "S3Studio2.exe"
 
 
@@ -68,9 +68,8 @@ def compile_patch(work, icon, exe, test=False):
     subprocess.run([*args, str(HERE / "Patch.cs"), "Build.cs"], cwd=work, check=True)
 
 
-def build(base, target, out, test):
-    old, runtime = read_build(base, FROM)
-    new, packed = read_build(target, TO)
+def changes_for(base, version, new, packed):
+    old, runtime = read_build(base, version)
     if runtime != packed:
         raise ValueError("Shared Lite/Full patches cannot change the offline runtime")
     if removed := old.keys() - new.keys():
@@ -82,8 +81,16 @@ def build(base, target, out, test):
     for key in new.keys() - old.keys():
         if Path(key).parent not in parents:
             raise ValueError(f"New directory requires a regular installer: {key}")
-    if out.is_relative_to(base) or out.is_relative_to(target):
-        raise ValueError("Choose an output directory outside both staged builds")
+    return old, changed
+
+
+def build(bases, target, out, test):
+    if len(bases) != len(BASES) or len(set(BASES)) != len(BASES):
+        raise ValueError(f"Expected one verified build for each of {BASES}")
+    if any(out.is_relative_to(path) for path in [*bases, target]):
+        raise ValueError("Choose an output directory outside the staged builds")
+    new, packed = read_build(target, TO)
+    indexes = {v: changes_for(base, v, new, packed) for v, base in zip(BASES, bases)}
     out.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         work = Path(tmp)
@@ -91,18 +98,19 @@ def build(base, target, out, test):
         # Numeric member names keep archive paths independent of destination paths.
         order = [HOST, *sorted(new.keys() - {HOST})]
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-            rows = []
+            for version, (old, changed) in indexes.items():
+                rows = [f"{key}\t{old.get(key, '-')}\t{changed.get(key, '-')}\n" for key in order]
+                z.writestr("index-" + version, "".join(rows))
             for i, key in enumerate(order):
-                rows.append(f"{key}\t{old.get(key, '-')}\t{changed.get(key, '-')}\n")
-                if key in changed:
+                if any(key in changed for _, changed in indexes.values()):
                     z.write(target / "stage" / key, str(i))
-            z.writestr("index", "".join(rows))
         (work / "Build.cs").write_text(f'''
 [assembly: System.Reflection.AssemblyVersion("{TO}.0")]
 [assembly: System.Reflection.AssemblyFileVersion("{TO}.0")]
 [assembly: System.Reflection.AssemblyInformationalVersion("{TO}")]
 internal static partial class Patch {{
-    const string Before = "{FROM}", After = "{TO}", ResourceHash = "{digest(archive)}";
+    static readonly string[] Baselines = {{ {", ".join(map(json.dumps, BASES))} }};
+    const string After = "{TO}", ResourceHash = "{digest(archive)}";
 }}
 ''', encoding="utf8")
         icon = target / "native/S3Studio2.ico"
@@ -110,23 +118,28 @@ internal static partial class Patch {{
         if test:
             from test_patch import exercise
             compile_patch(work, icon, work / "test.exe", test=True)
-            exercise(work, base, old, runtime, new, changed, FROM, TO)
+            for version, base in zip(BASES, bases):
+                old, changed = indexes[version]
+                print(f"Testing {version} -> {TO}", flush=True)
+                with tempfile.TemporaryDirectory(dir=work) as folder:
+                    exercise(Path(folder), work / "test.exe", base, old, packed, new, changed, version, TO, BASES)
         exe = out / NAME
         (work / NAME).replace(exe)
         sha = digest(exe)
         exe.with_suffix(".exe.sha256").write_text(f"{sha}  {NAME}\n", encoding="utf8")
-        report = dict(baseline=FROM, version=TO, sha256=sha, bytes=exe.stat().st_size,
-                      checked=len(old), unchanged_payload=len(runtime), changed=changed)
+        report = dict(version=TO, sha256=sha, bytes=exe.stat().st_size, unchanged_payload=len(packed),
+                      baselines={v: dict(checked=len(old), changed=changed)
+                                 for v, (old, changed) in indexes.items()})
         (out / "patch.json").write_text(json.dumps(report, ensure_ascii=False, indent=2),
                                         encoding="utf8")
-        print(exe, report["bytes"], sha, f"{len(changed)} files")
+        print(exe, report["bytes"], sha, {v: len(changes) for v, (_, changes) in indexes.items()})
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("baseline", type=Path)
+    parser.add_argument("baseline", type=Path, nargs=len(BASES), help="in order: " + ", ".join(BASES))
     parser.add_argument("target", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--test", action="store_true", help="test private copies before publishing output")
     args = parser.parse_args()
-    build(args.baseline.resolve(), args.target.resolve(), args.out.resolve(), args.test)
+    build([p.resolve() for p in args.baseline], args.target.resolve(), args.out.resolve(), args.test)

@@ -26,11 +26,13 @@ namespace S3Studio
             [DataMember(IsRequired = true)] public bool draft { get; set; }
             [DataMember(IsRequired = true)] public bool prerelease { get; set; }
             [DataMember] public string body { get; set; }
+            [DataMember] public PatchDownload.Asset[] assets { get; set; }
         }
 
         public Version Latest { get; private set; }
         public Version RequiredSince { get; private set; }
         public string ReleasePage { get; private set; }
+        public PatchDownload Patch { get; private set; }
 
         // An exclusive file handles simultaneous launches of the project centre,
         // editor and standalone library. Only a successful read advances the clock.
@@ -75,7 +77,10 @@ namespace S3Studio
                 Latest = version;
                 // Only the validated numeric tag is used. Never follow URLs from the response.
                 ReleasePage = Releases + item.tag_name;
+                // Only a direct patch to the newest stable release can be offered.
+                Patch = PatchDownload.Select(current, version, item.tag_name, item.assets);
             }
+            else if (version == Latest) Patch = null; // Ambiguous tags for the same version.
             if (version > current && (RequiredSince == null || version > RequiredSince)
                 && Required.IsMatch(item.body ?? ""))
                 RequiredSince = version;

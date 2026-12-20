@@ -1,7 +1,7 @@
 # Windows PowerShell 5.1 or newer. Only the application-local SDK files are used.
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$work = Join-Path $repo 'work/v2031/native'
+$work = Join-Path $repo 'work/v2032/native'
 $dist = Join-Path $work 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 $version = '1.0.4402.50'
@@ -53,12 +53,14 @@ $icon = Join-Path $work 'S3Studio2.ico'
 if ($LASTEXITCODE -ne 0) { throw 'Icon compilation failed' }
 & $iconTool $icon
 if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed' }
+& $csc @common /r:System.Web.Extensions.dll /target:winexe "/out:$work/SetupPaths.exe" (Join-Path $PSScriptRoot 'SetupPaths.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Installer path helper compilation failed' }
 $refs = @('/r:System.Windows.Forms.dll', '/r:System.Web.Extensions.dll',
           '/r:System.Net.Http.dll', '/r:System.Runtime.Serialization.dll',
           '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
           "/r:$dist/Microsoft.Web.WebView2.Core.dll", "/r:$dist/Microsoft.Web.WebView2.WinForms.dll")
 $sources = @('Program.cs','Bootstrap.cs','Engine.cs','Workbench.cs','ProjectCenter.cs','Preferences.cs',
-             'UpdateFeed.cs','UpdateDialog.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+             'UpdateFeed.cs','UpdateDialog.cs','PatchDownload.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 & $csc @common @refs /target:winexe "/out:$dist/S3Studio2.exe" "/win32icon:$icon" "/win32manifest:$PSScriptRoot/app.manifest" @sources
 if ($LASTEXITCODE -ne 0) { throw 'Desktop host compilation failed' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app.config') -Destination (Join-Path $dist 'S3Studio2.exe.config') -Force

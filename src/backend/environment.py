@@ -6,7 +6,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 import analysis_devices
 
-VERSION = '2.0.31'
+VERSION = '2.0.32'
 WEAPON_PRESETS = ('射击枪','爆破枪','滚筒','笔刷','蓄力狙击枪','泼桶','旋转枪','机动枪','伞','猎鱼弓','刮水刀','中刷','其他')
 RESERVED_WEAPONS = ('武器待确认','待确认','全部武器')
 GAME_MODES = ('塔楼','鱼虎','区域','蛤蜊','占地','祭典','三色')
@@ -92,6 +92,13 @@ def running():
         if not create(None, False, r'Local\S3Studio2Running'):
             raise ctypes.WinError(ctypes.get_last_error())
         # Shared named handle lives until the process exits. Do not acquire it.
+        check = ctypes.WinDLL('kernel32', use_last_error=True).OpenMutexW
+        check.restype = ctypes.c_void_p
+        handle = check(0x100000, False, r'Local\S3Studio2Migrating')
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+        if handle or (home()/'MigrationPending.json').exists():
+            raise RuntimeError('位置迁移尚未完成，请先在桌面端处理。')
 
 def write_json(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)

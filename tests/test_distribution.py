@@ -50,7 +50,9 @@ class Distribution(unittest.TestCase):
             self.assertFalse(any(Path(n).suffix in deny for n in z.namelist()))
             self.assertTrue(all(n.endswith(('.pyc','.pickle','.txt')) for n in z.namelist()))
         with zipfile.ZipFile(stage/'client.pak') as z:
-            self.assertFalse(any(n.endswith('.map') for n in z.namelist()))
+            self.assertFalse(any(n.endswith(('.map', '.py')) for n in z.namelist()))
+            self.assertFalse(any(n.endswith('.pyc') for n in z.namelist()))
+            self.assertFalse(any(n.startswith('migration') and n.endswith('.pyc') for n in manifest))
             for page in ('index.html','library.html','dock.html'):
                 self.assertIn(b'__KEY__',z.read(page))
 

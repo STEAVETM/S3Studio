@@ -13,14 +13,15 @@ def verify(root, manifest):
                 raise AssertionError(f"Wrong contents after patch test: {rel}")
 
 
-def exercise(work, base, old, runtime, new, changed, before, after):
-    exe = work / "test.exe"
-    root = work / "install"
+def exercise(work, test_binary, base, old, runtime, new, changed, before, after, baselines):
+    exe = shutil.copyfile(test_binary, work / "test.exe")
+    root = work / "自选目录 Studio"
     registration = work / "version"
     items = set(new) - set(old)
 
     def run(case, code, *args):
-        proc = subprocess.run([exe, *(args or ["/S"])], cwd=work, timeout=120)
+        command = [exe, *(args or ["/S"])]
+        proc = subprocess.run(command, cwd=work, timeout=120)
         if proc.returncode != code:
             raise AssertionError(f"{case} returned {proc.returncode}, expected {code}")
         if list(root.glob(".patch-*")):
@@ -37,8 +38,21 @@ def exercise(work, base, old, runtime, new, changed, before, after):
     user = {name: hashlib.sha256(b"preserve").hexdigest()
             for name in [".runtime-ready", "Library/项目.s3proj", "settings.json", "Uninstall.exe"]}
     run("no directory override", 1, "/S", "/D=other")
-    registration.write_text("2.0.29")
-    run("wrong version", 2)
+    marker = root / "isolated.test"
+    marker.touch()
+    run("reject retired directory", 2)
+    marker.unlink()
+    initial = {rel: (root / rel).stat().st_ino for rel in old}
+    for version in ("2.0.29", "2.0.33", before + "-beta", "", *baselines):
+        if version == before:
+            continue
+        registration.write_text(version)
+        run(f"reject {version!r} registration over {before}", 4 if version in baselines else 2)
+        if registration.read_text() != version:
+            raise AssertionError("Rejected version changed registration")
+    verify(root, {**old, **user})
+    if any((root / rel).stat().st_ino != index for rel, index in initial.items()):
+        raise AssertionError("Rejected version replaced installed files")
     registration.write_text(before)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW.restype = ctypes.c_void_p

@@ -73,7 +73,8 @@ def web(compiler, paths, output):
                 data = re.sub(rb'<!--.*?-->', b'', data, flags=re.S)
             else:
                 data = transform(data, path.suffix[1:])
-            z.writestr(name, data)
+            # A stable timestamp keeps unchanged assets out of later delta packages.
+            z.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 
 def engine(compiler, raw, entry, output):

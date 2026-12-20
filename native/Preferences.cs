@@ -68,6 +68,12 @@ namespace S3Studio
         public int diskReserveGB {get;set;}
         // Null also represents installations from before the first-launch choice.
         public bool? autoCheckUpdates {get;set;}
+        public bool? autoDownloadPatches {get;set;}
+
+        internal bool NeedsUpdateChoice()
+        {
+            return !autoCheckUpdates.HasValue || !autoDownloadPatches.HasValue;
+        }
         public decimal gap {get;set;}
         public decimal musicGain {get;set;}
         public decimal gameGain {get;set;}
@@ -130,6 +136,8 @@ namespace S3Studio
                 if (!File.Exists(FileName)) return new Settings();
                 var data=Program.Read<Dictionary<string,object>>(FileName);
                 reserve=Reserve(data);
+                foreach (string key in new[]{"autoCheckUpdates","autoDownloadPatches"})
+                    if (data.ContainsKey(key) && !(data[key] is bool)) data.Remove(key);
                 data["diskReserveGB"]=reserve;
                 object device;
                 if (data.TryGetValue("analysisDevice",out device) && device!=null &&
@@ -190,11 +198,12 @@ namespace S3Studio
             Validate();
             SaveValue(expected,this);
         }
-        public static void RememberUpdates(bool enabled,string expected)
+        public static void RememberUpdates(bool enabled,string expected,bool? download=null)
         {
             // Preserve the rest of an older settings file as-is, including unknown fields.
             var data=File.Exists(FileName)?Program.Read<Dictionary<string,object>>(FileName):new Dictionary<string,object>();
             data["autoCheckUpdates"]=enabled;
+            if (download.HasValue) data["autoDownloadPatches"]=download.Value;
             SaveValue(expected,data);
         }
         static void SaveValue(string expected,object value)
@@ -209,6 +218,13 @@ namespace S3Studio
                     // The user must always be able to lower or disable the reserve.
                     var settings=value as Settings;
                     if (settings==null || settings.diskReserveGB==ReadReserve()) DiskSpace.Require(FileName);
+                    if (settings!=null && File.Exists(FileName)) {
+                        var data=Program.Read<Dictionary<string,object>>(FileName);
+                        data.Remove("profile");
+                        foreach(var property in typeof(Settings).GetProperties())
+                            data[property.Name]=property.GetValue(settings,null);
+                        value=data;
+                    }
                     Program.Write(FileName,value,true);
                 } finally { mutex.ReleaseMutex(); }
             }
@@ -292,7 +308,7 @@ namespace S3Studio
         readonly TextBox customName;
         readonly CheckedListBox custom;
         readonly TextBox work, media, index;
-        readonly CheckBox archive, autoUpdates;
+        readonly CheckBox archive, autoUpdates, autoPatches;
         readonly NumericUpDown gap, game, music, fade, reserve;
         readonly ComboBox resolution, fps, mask, device;
         AnalysisChoice[] devices;
@@ -319,9 +335,15 @@ namespace S3Studio
             modeTab=Tab("模式标签","modes",227,()=>ShowPage(false,false,true));
             analysisTab=Tab("导入分析","settings",274,()=>ShowPage(false,false,false,true));
             autoUpdates=Field(new CheckBox {Text="自动检查更新",UseVisualStyleBackColor=false,
-                AccessibleDescription="启动时在后台检查，每 24 小时最多成功检查一次，不自动下载。"},
-                null,"自动检查更新",31,325,147);
-            Tab("检查更新","update",391,()=>UpdateDialog.Check(this,scale));
+                AccessibleDescription="启动时在后台检查，每 24 小时最多成功检查一次。"},
+                null,"自动检查更新",28,320,152);
+            autoPatches=Field(new CheckBox {Text="自动下载增量补丁",UseVisualStyleBackColor=false,
+                AccessibleDescription="检查到适用的增量补丁时在后台下载，需要手动安装。"},
+                null,"自动下载增量补丁",28,351,155);
+            autoUpdates.Height=autoPatches.Height=P(28);
+            Controls.Add(new UpdateDialog.PatchHint(scale){Bounds=R(28,380,154,26),BackColor=Art.Panel,
+                TextAlign=ContentAlignment.MiddleLeft});
+            Tab("检查更新","update",407,()=>UpdateDialog.Check(this,scale)).Height=P(35);
             device=Choice(137,new[]{"正在读取设备…"},"导入分析设备",true);
             device.AccessibleDescription="仅影响保存后启动的离线分析。";
             device.Enabled=false;
@@ -535,6 +557,7 @@ namespace S3Studio
             if(devices!=null)device.SelectedIndex=AnalysisChoice.Resolve(devices,savedDevice);
             reserve.Value=p.diskReserveGB;
             autoUpdates.Checked=p.autoCheckUpdates==true;
+            autoPatches.Checked=p.autoDownloadPatches==true;
             gap.Value=p.gap; music.Value=p.musicGain*100; game.Value=p.gameGain*100; fade.Value=p.fade;
             resolution.SelectedIndex=Array.IndexOf(new[]{480,720,1080},p.renderResolution);
             fps.SelectedIndex=p.renderFps==60?1:0;
@@ -555,7 +578,7 @@ namespace S3Studio
                     throw new IOException("请选择可用的导入分析设备。");
                 var p=new Settings {workspace=work.Text,sharedFolder=media.Text,sharedIndex=index.Text,autoArchive=archive.Checked,
                     analysisDevice=devices==null?savedDevice:devices[device.SelectedIndex].id,
-                    autoCheckUpdates=autoUpdates.Checked,diskReserveGB=(int)reserve.Value,
+                    autoCheckUpdates=autoUpdates.Checked,autoDownloadPatches=autoPatches.Checked,diskReserveGB=(int)reserve.Value,
                     customWeapons=custom.Items.Cast<string>().ToArray(),
                     enabledModes=modeBoxes.Where(b=>b.Checked).Select(b=>b.Text).ToArray(),
                     enabledWeapons=presets.Where(b=>b.Checked).Select(b=>b.Text)
@@ -576,14 +599,12 @@ namespace S3Studio
             using (var brush=new SolidBrush(Art.Panel))g.FillRectangle(brush,0,0,190,512);
             using (var pen=new Pen(Art.Border)){g.DrawLine(pen,190,0,190,512);g.DrawLine(pen,220,427,816,427);}
             Art.Label(g,"首选项",24,25,148,40,23,Art.Text,true);
-            Art.Label(g,"启动时检查，每天一次",31,353,152,19,12,Art.Subtle);
-            Art.Label(g,"不会自动下载",31,371,152,19,12,Art.Subtle);
             Art.Label(g,analysisTab.Selected?"导入分析":gamePage?"模式标签":weaponPage?"武器标签":second?"剪辑与输出":"存储位置",219,24,590,36,21,Art.Text,true);
             Art.Label(g,analysisTab.Selected?"仅影响保存后启动的离线分析。正在进行的任务和实时录制不受影响。":
                 gamePage?"勾选的标签会出现在「模式待确认」中。取消勾选不会更改已有标注，仍可用于筛选。":
                 weaponPage?"勾选的标签会出现在「武器待确认」中。取消勾选或删除后，已有标注仍可筛选。":
                 second?"连杀间隔适用于跟随首选项的工程。音量和淡化用于新建工程。":
-                "这些路径用于当前 Windows 账户。修改后，已有工程与原文件保留在原处。",220,59,598,24,13,Art.Subtle);
+                "更改目录不会移动已有文件。如需搬迁数据，请使用独立的「迁移工具」。",220,59,598,24,13,Art.Subtle);
             if(analysisTab.Selected){
                 Art.Label(g,"导入分析设备",220,102,596,26,14,Art.Text,true);
                 Art.Field(g,220,137,596,38,device);

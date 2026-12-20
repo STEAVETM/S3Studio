@@ -4,10 +4,10 @@
 
 ## 接入 Codex
 
-安装到默认位置后，在 PowerShell 运行下列命令。整个接入过程不需要打开工作台。第一段只查看两份服务配置。
+安装完成后，在 64 位 PowerShell 运行下列命令。搬迁程序或项目后，请重新生成客户端配置并核对工作区和素材授权范围，迁移工具不会编辑第三方客户端设置。整个接入过程不需要打开工作台。第一段只查看两份服务配置。
 
 ~~~powershell
-$studio = Join-Path $env:LOCALAPPDATA 'Programs\S3Studio2'
+$studio = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\S3Studio2').InstallLocation
 $python = Join-Path $studio 'runtime\python.exe'
 $connect = Join-Path $studio 'connect_codex.pyc'
 & $python -I -B -X utf8 $connect
