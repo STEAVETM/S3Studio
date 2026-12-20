@@ -18,6 +18,8 @@ _CLIP_TRACKS = tuple('fx.' + ident + '.' for ident in _CLIP_FX + effects.AUDIO_I
 _NOTICES = {'scheduleNotice': 'schedule-notice.png', 'disconnectNotice': 'disconnect-notice.png',
             'connectionErrorNotice': 'connection-error-notice.png'}
 _CROP = ('cropLeft', 'cropRight', 'cropTop', 'cropBottom')
+_SNAP = .001 + 1e-8  # Capture-clock jitter around an original presentation.
+_MAX_GAP = .125 + 1e-8  # Longer pauses hold the last picture.
 
 
 def _decode(asset, start, cancel, interpolate=False):
@@ -34,9 +36,8 @@ def _decode(asset, start, cancel, interpolate=False):
         base = video.start_time or 0
         unit = float(video.time_base)
         rate = effects.stream_rate(video)
-        if interpolate and not effects.supported_rate(rate):
-            raise ValueError('AI 补帧需要 29.97 或 30 fps 原片 · ' + asset['name'])
-        period = 1 / float(rate or 30)
+        # Rate is only a fallback for untimed frames, never an inference clock.
+        period = 1 / float(rate) if rate and rate > 0 else 1/30
         ratio = float(video.sample_aspect_ratio or 1)
         if asset['kind'] == 'video' and start > .15:
             c.seek(base + int((start - .15) / unit), stream=video, backward=True)
@@ -85,6 +86,10 @@ def _reverse_decode(asset, start, stop, cancel, interpolate=False, seek_offset=0
         while frames:
             (t, frame, sar, tol, timed), _ = frames.pop()
             if cancel.is_set():raise InterruptedError()
+            # Reversing shifts the display duration by one source pair. Also
+            # guard the original interval and the partial frame before in.
+            if interpolate and (t < start - tol or not 0 < edge - t <= _MAX_GAP):
+                timed = False
             yield start + (stop-edge), frame, sar, tol, timed
             edge = t
         right = t
@@ -733,7 +738,7 @@ class _Interpolation:
             self.engine.close()
             self.engine = None
 
-    def middle(self, left, right):
+    def middle(self, left, right, fraction):
         if self.cancel.is_set():
             raise InterruptedError()
         if self.engine is None:
@@ -758,10 +763,10 @@ class _Interpolation:
             paint(a, boxes, colors)
             paint(b, boxes, colors)
         elif boxes:
-            colors = tuple(tuple((v+w+1)//2 for v,w in zip(c,d))
+            colors = tuple(tuple(int(v+(w-v)*fraction+.5) for v,w in zip(c,d))
                            for c,d in zip(colors, right.cover_colors))
         try:
-            rgb = self.engine.middle(a, b)
+            rgb = self.engine.middle(a, b, fraction)
         except InterruptedError:
             raise
         except Exception as error:
@@ -893,7 +898,7 @@ class _Layer:
                         if clip.get('reverse') else _decode(asset, clip['a'] + offset, cancel, interpolate=fx is not None))
         self.reformat = av.video.reformatter.VideoReformatter()
         self.current = self.pending = None
-        self.left = self.right = self.middle = self.pair = None
+        self.left = self.right = self.middle = self.middle_time = self.pair = None
 
     def close(self):
         self.decoder.close()
@@ -932,7 +937,8 @@ class _Layer:
         u, other, _, _, next_timed = self.pending
         if t < self.clip['a'] - tol:
             return 'skippedEnds'
-        if (not timed or not next_timed or abs((u - t) - 1/30) > .002 or
+        if (not timed or not next_timed or not 0 < u - t <= _MAX_GAP or
+                self.current[2] != self.pending[2] or
                 (frame.width, frame.height, frame.rotation) != (other.width, other.height, other.rotation)):
             return 'skippedTiming'
         self.right = self._prepare(self.pending)
@@ -941,11 +947,10 @@ class _Layer:
         return 'valid'
 
     def _resample(self, target):
-        # Map the output clock to the nearest of the two real presentations
-        # and their midpoint. 30000/1001 and arbitrary edit origins need not
-        # line up with odd output frame numbers.
+        # Each output instant can fall anywhere between two presentations.
+        # Cache cut detection per pair, but only reuse the same instant.
         elapsed = target - self.current[0]
-        if elapsed < 1/120 - .001:
+        if elapsed <= _SNAP:
             return self.left
         if self.pair is None:
             self.pair = self._check_pair()
@@ -953,13 +958,10 @@ class _Layer:
                 self.fx.stats[self.pair] += 1
         if self.pair != 'valid':
             return self.left
-        fraction = elapsed / (self.pending[0] - self.current[0])
-        if fraction < .25 - 1e-8:
-            return self.left
-        if fraction >= .75 - 1e-8:
-            return self.right
-        if self.middle is None:
-            self.middle = self.fx.middle(self.left, self.right)
+        if self.middle is None or self.middle_time != target:
+            fraction = elapsed / (self.pending[0] - self.current[0])
+            self.middle = self.fx.middle(self.left, self.right, fraction)
+            self.middle_time = target
         return self.middle
 
     def sample(self, time, edge=None):
@@ -973,8 +975,21 @@ class _Layer:
                 raise ValueError('没有可读取的画面 · ' + self.asset['name'])
             self.pending = next(self.decoder, None)
         # Only the two adjacent decoded frames of this clip are retained.
-        while (self.pending is not None and self.pending[0] < self.stop - 1e-8
-               and self.pending[0] <= target + self.pending[3]):
+        while self.pending is not None:
+            t, _, _, tol, _ = self.pending
+            if t >= self.stop - (tol if self.fx else 1e-8):
+                break
+            # Prefer the nearest original if a burst places two in the snap
+            # window. In particular never replace an exact match with a later one.
+            lead = min(_SNAP, abs(target - self.current[0])) if self.fx else tol
+            if t > target + lead:
+                break
+            if self.fx and t <= self.current[0]:
+                # A duplicate or regressing stamp cannot start a new pair.
+                self.current = (*self.current[:4], False)
+                self.pending = next(self.decoder, None)
+                self.right = self.middle = self.pair = None
+                continue
             self.current = self.pending
             self.pending = next(self.decoder, None)
             self.left = self.right

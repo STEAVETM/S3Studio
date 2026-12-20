@@ -45,7 +45,7 @@ def entry(p,sig,meta,kind,**extras):
 def _video_info(container, stream, rate):
     # Inspect timestamps, not decoded pixels. Decode just enough packets to obtain
     # the existing first-frame check. The renderer guards later per-frame gaps.
-    inspect_rate=effects.supported_rate(rate)
+    inspect_rate=rate is not None and rate>0
     pts=[];first=None
     for i,packet in enumerate(container.demux(stream)):
         if packet.pts is not None:
@@ -66,7 +66,7 @@ def _video_info(container, stream, rate):
         pts.sort()
         if len(pts)>=96:pts=pts[:-16]
         step=1/(float(rate)*float(stream.time_base))
-        # Match the render worker's 2 ms tolerance for capture-clock jitter.
+        # Ignore up to 2 ms of capture jitter in this metadata hint. Rendering uses actual PTS.
         jitter=.002/float(stream.time_base)
         lo,hi=min(math.floor(step+1e-6),step-jitter),max(math.ceil(step-1e-6),step+jitter)
         vfr=any(not lo<=b-a<=hi or b<=a for a,b in zip(pts,pts[1:]))
@@ -99,7 +99,7 @@ def probe(path, *, recording=False):
 
 @lru_cache(maxsize=64)
 def _legacy_video(path,stamp):
-    # Existing recordings and assets predate vfr/alpha metadata. Probe only on
+    # Existing recordings and assets may lack alpha metadata. Probe only on
     # explicit effect attachment, never when opening a project or polling a view.
     try:current=probe(path,recording=True)
     except OSError as e:raise ValueError('无法读取原始视频，请检查素材后重试') from e
@@ -557,7 +557,7 @@ def operate(p,assets,ops,*,text_layer=None):
             if changes.get('overlap',0)>0 and t!='V1':
                 raise ValueError('入转场只用于 V1')
             if (any(fx['id']=='rife2x' for fx in changes.get('effects',()))
-                    and ('vfr' not in m or 'alpha' not in m)):
+                    and 'alpha' not in m):
                 effects.validate(x,_legacy_video(m['path'],m['stamp']))
         if kind=='move' and not ('index' in op or 'at' in op):raise ValueError('请指定目标位置')
     p['dirty']=True

@@ -1,4 +1,4 @@
-"""Exercise real decoding, compositing and encoding with a controlled midpoint stub.
+"""Exercise real decoding, compositing and encoding with a controlled interpolation stub.
 
 Run with the staged Python, passing the stage directory as the first argument.
 """
@@ -47,21 +47,23 @@ class Midpoints(unittest.TestCase):
         self.folder = self.root / self._testMethodName
         self.folder.mkdir()
         self.opens = self.calls = self.closes = 0
-        self.output = lambda a, b: cv2.addWeighted(a, .5, b, .5, 0)
+        self.output = lambda a, b, f=.5: cv2.addWeighted(a, 1-f, b, f, 0)
+        self.fractions = []
         self.enterContext(patch.dict(sys.modules, rife_engine=SimpleNamespace(Interpolator=self.open)))
         self.assets = {}
 
     def open(self):
         self.opens += 1
         engine = SimpleNamespace(backend='initial')
-        def middle(a, b):
+        def middle(a, b, fraction):
             self.calls += 1
+            self.fractions.append(fraction)
             self.assertEqual(a.shape, b.shape)
             for image in (a, b):
                 self.assertEqual((image.dtype, image.shape[2]), (np.uint8, 3))
                 self.assertTrue(image.flags.c_contiguous)
             engine.backend = 'test'
-            return self.output(a, b)
+            return self.output(a, b, fraction)
         def close():
             self.closes += 1
         engine.middle, engine.close = middle, close
@@ -114,23 +116,27 @@ class Midpoints(unittest.TestCase):
         p = self.project(self.clip(self.ntsc, a=9*step, z=15*step))
         frames, stats = self.pictures(p)
         self.assertEqual((len(frames), stats['interpolated']), (13, 5))
-        np.testing.assert_array_equal(frames[1], self.output(frames[0], frames[2]))
+        np.testing.assert_array_equal(frames[1], self.output(frames[0], frames[2], 1/60/step))
+        self.assertAlmostEqual(self.fractions[-1], (9/60-4*step)/step)
         np.testing.assert_array_equal(frames[10], frames[12])
         # More than half an output frame of drift. A fixed odd/even choice is wrong.
         fake = dict(self.ntsc, duration=12, z=12)
         with self.timestamps([(i*step, 20+4*(i % 5), True) for i in range(301)], (18, 32, 3)):
             frames, _ = self.pictures(self.project(self.clip(fake, z=300*step)), size=(32, 18))
-        self.assertEqual(int(frames[560][0, 0, 0]), 28)
-        self.assertEqual(int(frames[561][0, 0, 0]), 20)
+        for index in (560, 561):
+            phase = index/60/step
+            left = math.floor(phase)
+            a, b = 20+4*(left%5), 20+4*((left+1)%5)
+            self.assertEqual(int(frames[index][0, 0, 0]), round(a+(b-a)*(phase-left)))
 
     def test_cut_gap_missing_pts_and_last_frame_hold(self):
         rows = [(i/30, colour, timed) for i, colour, timed in
-                [(0, 24, True), (1, 40, True), (2, 225, True), (5, 220, True),
-                 (6, 206, True), (7, 190, False), (8, 160, True)]]
+                [(0, 24, True), (1, 40, True), (2, 225, True), (6, 220, True),
+                 (7, 206, True), (8, 190, False), (9, 160, True)]]
         with self.timestamps(rows):
-            frames, stats = self.pictures(self.project(self.clip(z=.3)))
+            frames, stats = self.pictures(self.project(self.clip(z=10/30)))
         self.assertEqual([int(f[5, 5, 0]) for f in frames],
-                         [24, 32, 40, 40, 225, 225, 225, 225, 225, 225, 220, 213, 206, 206, 190, 190, 160, 160])
+                         [24, 32, 40, 40] + [225]*8 + [220, 213, 206, 206, 190, 190, 160, 160])
         self.assertEqual((stats['skippedCuts'], stats['skippedTiming'], stats['skippedEnds']), (1, 3, 1))
         self.assertEqual(self.calls, 2)
 
@@ -164,7 +170,7 @@ class Midpoints(unittest.TestCase):
             return [boxes[0 if t < .03 else 1]]
         def solid(region):
             np.testing.assert_array_equal(region,np.broadcast_to(region[0,0],region.shape))
-        def inspect(a, b):
+        def inspect(a, b, fraction):
             for frame in (a, b):
                 solid(frame[20:60, 20:80])
                 solid(frame[70:120, 150:200])
@@ -182,7 +188,7 @@ class Midpoints(unittest.TestCase):
         self.assertTrue(frames[1][:15].all())
 
     def test_strict_mask_moves_with_zoom_and_model_sees_whole_picture(self):
-        def inspect(a, b):
+        def inspect(a, b, fraction):
             self.assertEqual(a.shape, (1080, 1920, 3))
             self.assertFalse(a[748:1056, 424:1240].any())
             self.assertTrue(a[:200].all())
@@ -202,7 +208,7 @@ class Midpoints(unittest.TestCase):
         target = self.folder / 'replay.mp4'
         ffmpeg('-ss', '11.7', '-i', str(src), '-an', '-vf', 'fps=30', '-t', '0.6',
                '-c:v', 'libx264', '-crf', '13', '-preset', 'veryfast', '-threads', '2', str(target))
-        self.output = lambda a, b: np.full_like(a, 255)
+        self.output = lambda a, b, f: np.full_like(a, 255)
         p = self.project(self.clip(sequence.probe(target), a=.3, z=.5))
         frames, report = self.pictures(p, mask='smart', size=(1920, 1080))
         self.assertEqual(report['interpolated'], 5)
@@ -258,11 +264,11 @@ class Midpoints(unittest.TestCase):
         with patch.dict(sys.modules, rife_engine=None), self.assertRaisesRegex(RuntimeError, '引擎加载失败'):
             self.render(p, self.folder)
         self.assertFalse(list(self.folder.iterdir()))
-        self.output = lambda a, b: a[:, :4]
+        self.output = lambda a, b, f: a[:, :4]
         with self.assertRaisesRegex(ValueError, '画面尺寸'):
             self.render(p, self.folder)
         self.assertFalse(list(self.folder.iterdir()))
-        def stop(a, b):
+        def stop(a, b, fraction):
             self.cancel.set()
             return a.copy()
         self.output = stop

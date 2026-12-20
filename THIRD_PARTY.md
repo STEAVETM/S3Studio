@@ -1,4 +1,4 @@
-# S3 Studio 2.0.30 第三方组件与素材声明
+# S3 Studio 2.0.31 第三方组件与素材声明
 
 ## 随附素材与字体
 
@@ -15,7 +15,7 @@
 | 组件 | 来源与使用方式 | 许可和说明 |
 |---|---|---|
 | s3si.ts 视频识别器 | spacemeowx2 及贡献者的 [video-analyzer 固定源码](https://github.com/spacemeowx2/s3si.ts/tree/c95cf013d507a5a8841b31770fb3718d7522b571/video-analyzer)，源码包中的本地适配位于 `engine/` | [上游 GPLv3](https://github.com/spacemeowx2/s3si.ts/blob/c95cf013d507a5a8841b31770fb3718d7522b571/LICENSE) 与[随附全文](licenses/s3si.ts.GPL-3.0.txt)。改动见下文。 |
-| Practical-RIFE 4.25 | [hzwer 的模型清单](https://github.com/hzwer/Practical-RIFE#trained-model)中 2024-09-19 的 [4.25 模型](https://drive.google.com/file/d/1ZKjcbmt1hypiFprJPIKW0Tt0lr_2i7bg/view?usp=sharing)。`model/convert.py` 将参数转换成整帧中点推理图 `inference/rife425.onnx`。 | Copyright (c) 2021 hzwer。[MIT 全文](licenses/Practical-RIFE.MIT.txt)。作者明确将清单内链接的内容纳入同一许可。[上游说明](https://github.com/hzwer/Practical-RIFE) |
+| Practical-RIFE 4.25 | [hzwer 的模型清单](https://github.com/hzwer/Practical-RIFE#trained-model)中 2024-09-19 的 [4.25 模型](https://drive.google.com/file/d/1ZKjcbmt1hypiFprJPIKW0Tt0lr_2i7bg/view?usp=sharing)。`model/convert.py` 将参数转换成支持时间参数的整帧插值推理图 `inference/rife425.onnx`。 | Copyright (c) 2021 hzwer。[MIT 全文](licenses/Practical-RIFE.MIT.txt)。作者明确将清单内链接的内容纳入同一许可。[上游说明](https://github.com/hzwer/Practical-RIFE) |
 | RNNoise | [Xiph RNNoise](https://github.com/xiph/rnnoise) 与 [@shiguredo/rnnoise-wasm 2025.1.5](https://www.npmjs.com/package/@shiguredo/rnnoise-wasm/v/2025.1.5)。`rnnoise.wasm` 从包内 `dist/rnnoise.js` 提取，保留原始 WASM 字节。 | [RNNoise 的 BSD 三条款](https://github.com/xiph/rnnoise/blob/main/COPYING)和[封装的 Apache-2.0](https://github.com/shiguredo/rnnoise-wasm/blob/develop/LICENSE)。[随附版权及许可全文](licenses/rnnoise.LICENSE.txt) |
 | Microsoft.Web.WebView2 SDK | Microsoft Corporation 的 [1.0.4402.50 NuGet 包](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50)，使用 .NET Framework 版本的 Core、WinForms 和 x64 WebView2Loader 三个 DLL。 | [许可原文](licenses/WebView2.LICENSE.txt) · [NOTICE](licenses/WebView2.NOTICE.txt) · [包地址与文件摘要](licenses/WebView2.SOURCE.txt)。Evergreen Runtime 由系统单独提供。 |
 
@@ -41,11 +41,11 @@ RIFE 原始参数的本地 SHA-256 为 `6615790efd627772917205db291f51cd392528a1
 
 ## 运行组件与分发方式
 
-2.0.30 的安装程序不附带开发源码。请从[该版本发布页](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.30)下载独立的 Source.zip，其中包含程序、识别器改动、依赖锁、编译和安装脚本。构建工具 esbuild 0.25.12 仅在生成发布资源时运行。Python 模块以 CPython 3.12 字节码发布，OpenCV 加载器改为读取编译后的配置，具体改动见源码中的 compile_modules.py。
+2.0.31 增量补丁不附带开发源码。请从[该版本仓库](https://github.com/STEAVETM/S3Studio/tree/v2.0.31)获取源码，其中包含程序、识别器改动、依赖锁、编译和安装脚本。构建工具 esbuild 0.25.12 仅在生成发布资源时运行。Python 模块以 CPython 3.12 字节码发布，OpenCV 加载器改为读取编译后的配置，具体改动见源码中的 compile_modules.py。
 
 命令行 FFmpeg 使用 [Gyan 9.0.2 essentials](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2)，对应 [FFmpeg 提交 946fcce07b](https://github.com/FFmpeg/FFmpeg/tree/946fcce07b)。本版附带 imageio-ffmpeg 许可，FFmpeg 构建使用 GPLv3 或更高版本。另见 [PyAV 19.1.0 源码](https://github.com/PyAV-Org/PyAV/tree/v19.1.0)、[PyAV 的 FFmpeg 构建脚本与补丁](https://github.com/PyAV-Org/pyav-ffmpeg)、[FFmpeg 9.1 源码](https://github.com/FFmpeg/FFmpeg/tree/n9.1) 和 [OpenCV 的 Windows 构建](https://github.com/opencv/opencv-python)。应用的源代码包与各第三方项目的源码及授权分别维护。
 
-完整版随附清单所列的运行文件，轻量版首次启动按需获取。程序和脚本经编译或打包后随应用提供。源文件、修改记录及构建脚本在同版本 Source.zip 中单独提供。Python 包的来源和 SHA-256 见 `bootstrap/wheels.json`，npm 包的版本、下载地址和 SHA-512 见组装目录中的 `engine/package-lock.json`，模型的来源和 SHA-256 见 `bootstrap/models.json`。本节所列对应版本的通知可供离线查阅。若将准备完成的运行目录另行打包，请重新检查每个二进制文件的授权、对应源代码和第三方声明。
+完整版随附清单所列的运行文件，轻量版首次启动按需获取。程序和脚本经编译或打包后随应用提供。源文件、修改记录及构建脚本在同版本 Git 标签中提供。Python 包的来源和 SHA-256 见 `bootstrap/wheels.json`，npm 包的版本、下载地址和 SHA-512 见组装目录中的 `engine/package-lock.json`，模型的来源和 SHA-256 见 `bootstrap/models.json`。本节所列对应版本的通知可供离线查阅。若将准备完成的运行目录另行打包，请重新检查每个二进制文件的授权、对应源代码和第三方声明。
 
 | 组件与版本 | 获取位置及相关文本 |
 |---|---|

@@ -6,13 +6,18 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 
 ## 选择安装包
 
+**2.0.31 仅发布 Windows x64 [增量补丁](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.31)。** 已装 2.0.30 正式版的用户请先保存并退出 S3 Studio 和 MCP 服务，然后运行补丁。全新安装或从更早版本升级，请先装 [2.0.30 轻量版或完整版](https://github.com/STEAVETM/S3Studio/releases/tag/v2.0.30)，再运行补丁。补丁复用本机模型和组件。
+
+精剪的「AI 补帧 · 60 fps」支持可变帧率录屏。直接使用原片，保持 1× 速度，在「成片」选择精剪时间线和 60 fps 导出即可。
+
 | 文件 | 建议用途 |
 |---|---|
+| **Patch 增量补丁** | 从 2.0.30 正式版升级至 2.0.31。轻量版与完整版通用。 |
 | **Lite 轻量版** | 已安装用户升级，或可以访问依赖下载源的新用户。首次运行会校验并补齐缺少的组件。 |
 | **Full 完整版** | 首次安装、网络受限或需要离线准备剪辑环境。已包含应用所需运行组件和识别模型。 |
-| **Source.zip** | 开发、审阅和自行构建。日常使用无需下载。 |
+| **Source code** | 开发、审阅和自行构建。可以下载 GitHub 自动生成的源码归档。 |
 
-两版功能、工程格式、安装位置相同，任选其一即可覆盖升级。两份安装包都使用编译后的程序和运行资源，完整源码另见同版本 ZIP。
+轻量版和完整版功能、工程格式、安装位置相同。安装包和补丁均使用编译后的程序和运行资源。
 
 ## 开始使用
 
@@ -38,6 +43,7 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 | `src/ui/` | 工作台与素材库页面，脚本和样式分别放在 `scripts/` 和 `styles/` |
 | `src/assets/` | 转场和弹窗图像、音频降噪组件 |
 | `native/`、`bootstrap/` | Windows 桌面宿主、安装脚本和首次启动时的依赖准备 |
+| `patch/` | Windows 增量补丁的构建和校验 |
 | `engine/`、`model/`、`inference/` | 对局与击倒识别、模型转换和补帧模型 |
 | `stock/`、`fonts/`、`licenses/` | 内置素材、字体和许可文件 |
 | `docs/`、`tests/` | 用户文档、Python 回归测试和 `tests/ui/` 下的界面测试 |
@@ -52,11 +58,17 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 python -B -X utf8 build.py --edition both
 ```
 
-可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。单独构建可选 --edition lite（默认）或 --edition full。首次构建需联网下载并校验 WebView2 SDK、esbuild、嵌入式 Python 和组件归档。可用 --cache 指定缓存目录。默认在源码目录的上一级创建 `work/v2030` 和 `outputs`。两个安装包共用编译产物，完整版本额外携带经摘要校验的二进制文件和模型。构建不需要用户工程、录屏或旧版程序。
+可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。单独构建可选 --edition lite（默认）或 --edition full。首次构建需联网下载并校验 WebView2 SDK、esbuild、嵌入式 Python 和组件归档。可用 --cache 指定缓存目录。默认在源码目录的上一级创建 `work/v2031` 和 `outputs`。两个安装包共用编译产物，完整版本额外携带经摘要校验的二进制文件和模型。构建不需要用户工程、录屏或旧版程序。
 
 ## 回归验证
 
-完成组装后，可运行 `python -B tests/test_distribution.py ../work/v2030/public` 核对两个安装包的文件边界、摘要与下载清单。用 `git archive --format=zip --prefix=S3Studio-2.0.30/ -o ../S3Studio-2.0.30-Source.zip v2.0.30` 可单独导出源码。
+构建增量补丁时，先分别准备基准版和目标版的完整组装目录。基准版需要使用实际发布的文件及清单，重新编译的二进制文件摘要可能不同。在仓库根目录运行以下命令。
+
+```powershell
+python -B patch/build_patch.py ../work/v2030/public ../work/v2031/public --out ../work/v2031/patch --test
+```
+
+完成组装后，可运行 `python -B tests/test_distribution.py ../work/v2031/public` 核对两个安装包的文件边界、摘要与下载清单。用 `git archive --format=zip --prefix=S3Studio-2.0.31/ -o ../S3Studio-2.0.31-Source.zip v2.0.31` 可单独导出源码。
 
 `test_layout.py` 直接检查源码目录、文档链接和打包清单。其余示例会加载 `$stage` 里的程序和依赖。验证本地修改时，请将 `$stage` 指向本次构建且已完成运行环境准备的测试副本。
 

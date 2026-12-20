@@ -18,9 +18,9 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyProduct("S3 Studio 2")]
 [assembly: AssemblyCompany("S3 Studio contributors")]
 [assembly: AssemblyCopyright("S3 Studio contributors")]
-[assembly: AssemblyVersion("2.0.30.0")]
-[assembly: AssemblyFileVersion("2.0.30.0")]
-[assembly: AssemblyInformationalVersion("2.0.30")]
+[assembly: AssemblyVersion("2.0.31.0")]
+[assembly: AssemblyFileVersion("2.0.31.0")]
+[assembly: AssemblyInformationalVersion("2.0.31")]
 [assembly: TargetFramework(".NETFramework,Version=v4.6.2")]
 
 namespace S3Studio

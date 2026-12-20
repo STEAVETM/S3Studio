@@ -1,4 +1,4 @@
-"""Full-frame RGB midpoint inference. Only the render worker loads the local model."""
+"""Full-frame RGB interpolation. Only the render worker loads the local model."""
 from collections import OrderedDict
 import hashlib, os, sys
 from pathlib import Path
@@ -42,10 +42,10 @@ class Interpolator:
         xy[0,:,:,0]=np.linspace(-1,1,w,dtype=np.float32)
         xy[0,:,:,1]=np.linspace(-1,1,h,dtype=np.float32)[:,None]
         inputs={'xy':xy,'step':np.array([2/(w-1),2/(h-1)],dtype=np.float32),
-                'time':np.full((1,1,h,w),.5,np.float16),'pair':np.empty((2,3,h,w),np.float16)}
+                'time':np.empty((1,1,h,w),np.float16),'pair':np.empty((2,3,h,w),np.float16)}
         return session,inputs
 
-    def _infer(self,left,right):
+    def _infer(self,left,right,fraction):
         ih,iw=left.shape[:2]
         h,w=(ih+63)//64*64,(iw+63)//64*64
         key=(h,w)
@@ -54,6 +54,7 @@ class Interpolator:
             self.runners[key]=self._session(w,h)
         self.runners.move_to_end(key)
         session,inputs=self.runners[key]
+        inputs['time'].fill(fraction)
         for k,x in enumerate((left,right)):
             if iw!=w or ih!=h:x=cv2.copyMakeBorder(x,0,h-ih,0,w-iw,cv2.BORDER_REPLICATE)
             np.multiply(x.transpose(2,0,1),1/255.,out=inputs['pair'][k],dtype=np.float32)
@@ -64,7 +65,9 @@ class Interpolator:
         np.clip(result,0,255,out=result)
         return np.ascontiguousarray(result.transpose(1,2,0),dtype=np.uint8)
 
-    def middle(self,left,right):
+    def middle(self,left,right,fraction=.5):
+        if not 0 < fraction < 1:
+            raise ValueError('补帧时刻必须位于两帧之间')
         if left.shape!=right.shape or left.ndim!=3 or left.shape[2]!=3 or left.dtype!=np.uint8 or right.dtype!=np.uint8:
             raise ValueError('补帧需要相同尺寸的 RGB 视频帧')
         h,w=left.shape[:2]
@@ -72,13 +75,13 @@ class Interpolator:
         if scale<1:
             size=(max(1,round(w*scale)),max(1,round(h*scale)))
             left,right=(cv2.resize(x,size,interpolation=cv2.INTER_AREA) for x in (left,right))
-        try:mid=self._infer(left,right)
+        try:mid=self._infer(left,right,fraction)
         except Exception as first:
             if not self.gpu:raise RuntimeError('RIFE 补帧失败 · '+str(first)) from first
             self.close()
             self.gpu=False
             self.backend='RIFE 4.25 · CPU (DirectML 不可用)'
-            try:mid=self._infer(left,right)
+            try:mid=self._infer(left,right,fraction)
             except Exception as exc:raise RuntimeError('AI 补帧失败 · '+str(exc)) from exc
         if scale<1:mid=cv2.resize(mid,(w,h),interpolation=cv2.INTER_CUBIC)
         return mid

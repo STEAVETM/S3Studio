@@ -1560,7 +1560,7 @@ const plugins=c=>c?.effects||[]
 const needsCanvas=f=>f.enabled&&S3Visual.sampled.has(f.id)&&(f.id==='chromaKey'||f.value!==0)
 const plugin=(c,id)=>plugins(c).find(f=>f.id===id)
 const effectInfo=id=>effectCatalog?.find(f=>f.id===id)
-const effectNames={chromaKey:'色度键',rife2x:'AI 补帧 · 30 → 60 fps',nameMask:'自动遮挡昵称',shake:'震屏',
+const effectNames={chromaKey:'色度键',rife2x:'AI 补帧 · 60 fps',nameMask:'自动遮挡昵称',shake:'震屏',
  scheduleNotice:'日程已更新',disconnectNotice:'连接已中断',connectionErrorNotice:'发生连接错误',
  impact:'命中光效',titlePop:'动态封面',beatZoom:'节拍推近',flash:'闪光',rgbSplit:'RGB 分离',glow:'柔光',directionBlur:'动感模糊',letterbox:'宽银幕遮幅',
  vocalRemoval:'人声消除',highPass:'低切',lowPass:'高频切除',stereoWidth:'立体声宽度',limiter:'限幅器',
@@ -1603,7 +1603,7 @@ const paramSpec=(id,k)=>k==='value'?effectSpec(id):extraParams(id).find(p=>p.id=
 const strength=(fx,k='value')=>fx[k]??paramSpec(fx.id,k)?.default
 const paramName=(id,k)=>k==='value'?(effectSpec(id)?.valueName??{秒:'时长',Hz:'截止频率',dB:'阈值','%':'宽度'}[effectSpec(id)?.unit]??'强度'):paramSpec(id,k)?.name||k
 const effectLabel=(id,k='value')=>effectName(id)+(id==='stereoWidth'&&k==='value'?'':paramName(id,k))
-const effectAliases={nameMask:'打码 遮名 名字 昵称 隐私 击倒 提示框 鱿鱼 整行',dissolve:'淡入 淡出 渐入 渐出',shake:'抖动 抖屏 震动',
+const effectAliases={rife2x:'插帧 29.97 30 → 60 fps cfr',nameMask:'打码 遮名 名字 昵称 隐私 击倒 提示框 鱿鱼 整行',dissolve:'淡入 淡出 渐入 渐出',shake:'抖动 抖屏 震动',
  beatKeys:'踩点 卡点 鼓点 节奏 自动关键帧 组合',pencil:'铅笔画风 彩色铅笔 彩铅画 排线 纸纹',
  scheduleNotice:'日程更新 弹窗 提示',disconnectNotice:'断线 掉线 连接中断 弹窗 提示',
  connectionErrorNotice:'网络错误 连接失败 弹窗 提示',
@@ -1635,10 +1635,6 @@ function effectConstraint(c,id){
  if((id==='nameMask'||id==='rife2x'||item?.videoOnly)&&a?.kind!=='video')return '仅支持 V1 至 V5 上的视频片段。'
  if(id==='rife2x'){
   if(a.alpha)return '不支持带透明通道的视频。'
-  if(a.vfr)return '不支持可变帧率的视频。'
-  const rate=videoRate(a)
-  if(Math.min(Math.abs(rate-30),Math.abs(rate-30000/1001))>.0001)
-   return (rate?'原片为 '+round(rate,3)+' fps。':'原片帧率未知。')+'请选择 29.97 或 30 fps 视频。'
   if(c.speed!==1||c.keyframes?.speed?.some(k=>k.value!==1))return '请先将片段速度恢复为 1×。'
  }
  return ''
@@ -1869,7 +1865,7 @@ function installedEffects(c){
  return plugins(curves.evaluate(c,relative(c))).map(f=>{
   const key='fx.'+f.id+'.',anim=!['rife2x','nameMask'].includes(f.id)
   const details=adjustable(f.id),open=details&&!foldedEffects.has(c.id+':'+f.id)
-  const title='<span class="feFxName">'+(f.id==='rife2x'?'AI 补帧 <span>30 → 60</span>':esc(effectName(f.id)))+'</span>'
+  const title='<span class="feFxName">'+(f.id==='rife2x'?'AI 补帧 <span>60 fps</span>':esc(effectName(f.id)))+'</span>'
   const params=open?['value',...extraParams(f.id).map(p=>p.id)].map(k=>effectInputs(f,k,!f.enabled||selected.size>1)).join(''):''
   return '<div class="feFxGroup" role="group" data-installed="'+attr(f.id)+'" aria-label="'+attr(effectName(f.id))+'"><div class="feFxInstalled">'+
    (anim?diamond(key+'enabled'):'<span class="feFxState'+(f.enabled?'':' feFxOff')+'" role="img" aria-label="'+(f.enabled?'已启用':'已停用')+'"></span>')+

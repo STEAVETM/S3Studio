@@ -4,7 +4,9 @@ from pathlib import Path
 import posixpath
 import re
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +18,20 @@ class LayoutTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.files = build.collect_sources()
+
+    def test_separate_build_root(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder).resolve()
+            dist = work / 'native/dist'
+            dist.mkdir(parents=True)
+            for name in build.NATIVE:
+                (dist / name).touch()
+            with patch.object(build, 'WORK', work), patch.object(build, 'collect_sources',
+                    return_value={'README.md': ROOT / 'README.md'}):
+                self.assertEqual(build.collect()['S3Studio2.exe'], dist / 'S3Studio2.exe')
+                with patch.object(build, 'collect_sources', return_value={'README.md': dist / 'S3Studio2.exe'}):
+                    with self.assertRaisesRegex(ValueError, 'unexpected source'):
+                        build.collect()
 
     def test_entry_points(self):
         self.assertTrue((ROOT / 'native/setup.nsi').is_file())

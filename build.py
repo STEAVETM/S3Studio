@@ -13,10 +13,12 @@ import subprocess
 
 SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
-WORK = ROOT / 'work/v2030'
+# The work directory may be a junction to a separate build volume.
+WORK_ROOT = (ROOT / 'work').resolve()
+WORK = WORK_ROOT / 'v2031'
 BUILD = WORK / 'public'
 STAGE = BUILD / 'stage'
-OUTPUT = ROOT / 'outputs/S3Studio-2.0.30-Lite-Windows-x64.exe'
+OUTPUT = ROOT / 'outputs/S3Studio-2.0.31-Lite-Windows-x64.exe'
 NATIVE = {
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll', 'WebView2.LICENSE.txt', 'WebView2.NOTICE.txt',
@@ -66,7 +68,7 @@ def nsis(explicit):
         if not path.is_file():
             raise FileNotFoundError(path)
         return path
-    cached = ROOT / 'work/studio-dist/nsis/makensis.exe'
+    cached = WORK_ROOT / 'studio-dist/nsis/makensis.exe'
     if cached.is_file() and sha(cached) == 'f2b2b7726ac0d4e720dff52bfca11a5518d550fc75ed34a48dc47921527293f0':
         return cached
     for env in ('ProgramFiles(x86)', 'ProgramFiles'):
@@ -122,7 +124,8 @@ def collect():
     for name in NATIVE:
         paths[name] = WORK / 'native/dist' / name
     for rel, file in paths.items():
-        if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(ROOT):
+        allowed = WORK / 'native/dist' if rel in NATIVE else SRC
+        if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(allowed):
             raise ValueError('Missing or unexpected source ' + rel)
         if rel in HASHES and sha(file) != HASHES[rel]:
             raise ValueError('Unexpected asset digest ' + rel)

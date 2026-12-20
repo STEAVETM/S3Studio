@@ -135,7 +135,7 @@ class RenderEffects(unittest.TestCase):
     def test_strict_overrides_plugin_with_flip_grade_and_interpolation(self):
         class Stub:
             backend = 'test'
-            def middle(self, a, b):
+            def middle(self, a, b, fraction):
                 return np.full_like(a, 231)
             def close(self):
                 pass

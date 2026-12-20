@@ -118,6 +118,7 @@ with tempfile.TemporaryDirectory(dir=base) as where:
         if '--prerender' in sys.argv:check='preview_window.cjs'
         if '--trim-kills' in sys.argv:check='trim_kills.cjs'
         if '--edition' in sys.argv:check='edition.cjs'
+        if '--interpolation' in sys.argv:check='interpolation.cjs'
         if '--creative' in sys.argv:check='creative19.cjs'
         if '--accordion' in sys.argv:check='accordion.cjs'
         if '--missing-media' in sys.argv:check='missing_media.cjs'

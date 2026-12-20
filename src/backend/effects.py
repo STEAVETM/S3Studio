@@ -40,9 +40,9 @@ _AUDIO=dict(audioOnly=True,tracks=MEDIA_TRACKS)
 _LIMITER=dict(low=-24,high=0,step=.1,unit='dB',default=-3)
 
 _ITEMS = (
-    _item('rife2x','AI 补帧 · 30 → 60 fps','时间',
-          '60 fps 导出时，在同一片段的相邻视频帧之间生成中间帧。仅支持 29.97 或 30 fps 的原速、不透明、恒定帧率视频。回放、预渲染与 30 fps 导出保留原帧。',
-          videoOnly=True,sourceRates=[29.97,30],speed=1,outputFps=60,profiles=['480p60','720p60','1080p60']),
+    _item('rife2x','AI 补帧 · 60 fps','时间',
+          '支持恒定帧率和可变帧率（VFR）的原速、不透明视频。导出 60 fps 时，按原帧时间戳在同一片段的相邻帧之间补帧。帧间隔超过 125 毫秒时不补帧。预览、预渲染和 30 fps 导出跳过补帧。',
+          videoOnly=True,speed=1,outputFps=60,profiles=['480p60','720p60','1080p60']),
     _item('nameMask','自动遮挡昵称','隐私',
           '导出成片与提取定格图片时，按鱿鱼图标和提示框定位，遮住「击倒了」与昵称的整行文字。剪辑预览保留原画。全局严格遮挡优先，停用此效果仍保留全局遮挡设置。',videoOnly=True),
     _adjustable('chromaKey','色度键','抠像','移除绿幕、蓝幕或自定义颜色，透出下层画面。容差决定去除范围，柔边平滑轮廓，去溢色减轻边缘残色。先抠像再调色。',
@@ -179,6 +179,7 @@ def catalogue(*,text='',kind=None,track=None):
             if item.get('centered'):words+=' 居中 固定切点 节拍 踩点'
             if item['id']=='impact':words+=' 闪光 命中高光'
             if item['id']=='titlePop':words+=' 片头 标题'
+            if item['id']=='rife2x':words+=' 插帧 29.97 30 → 60 fps cfr'
             if item['id']=='nameMask':words+=' 打码 遮名 名字 昵称 隐私 击倒 提示框 鱿鱼 整行'
             if item['id']=='shake':words+=' 振动 屏幕抖动 振屏'
             if item.get('trigger'):words+=' 踩点 单次 触发'
@@ -209,15 +210,15 @@ def stream_rate(stream):
     nominal = stream.guessed_rate or stream.base_rate
     if not average:
         return nominal
-    if not supported_rate(average) and supported_rate(nominal) and abs(float(average)-float(nominal)) < .10:
+    if not _is_30fps(average) and _is_30fps(nominal) and abs(float(average)-float(nominal)) < .10:
         return nominal
     return average
 
 def asset_rate(asset):
     rate=asset.get('rate')
-    if rate and 'vfr' not in asset and not supported_rate(rate):
+    if rate and 'vfr' not in asset and not _is_30fps(rate):
         # Metadata saved by 1.1 only has the average. Allow a possible partial
-        # end sample in the picker. Attaching still probes and checks the file.
+        # end sample when displaying the rate in the picker.
         try:
             hz=float(Fraction(rate))
             n=float(asset['duration'])
@@ -227,8 +228,8 @@ def asset_rate(asset):
             pass
     return rate
 
-def supported_rate(rate):
-    """Allow 29.97, 30000/1001, 30p and equivalent numeric representations."""
+def _is_30fps(rate):
+    """Recognize 30 and NTSC 30 for Switch metadata correction only."""
     raw = str(rate).strip()
     match = re.fullmatch(r'([0-9]+(?:\.[0-9]+|/[0-9]+)?)\s*(?:fps|p)?',raw,re.I)
     if not match or len(raw)>64:
@@ -277,10 +278,6 @@ def validate(clip, asset):
     if 'rife2x' in seen:
         if asset.get('alpha'):
             raise ValueError('AI 补帧不支持带透明通道的视频')
-        if asset.get('vfr'):
-            raise ValueError('AI 补帧不支持可变帧率视频')
-        if not supported_rate(asset_rate(asset)):
-            raise ValueError('AI 补帧需要 29.97 或 30 fps 视频')
         tracks=clip.get('keyframes',{})
         speed=tracks.get('speed',[]) if type(tracks) is dict else None
         if (clip.get('speed',1)!=1 or type(speed) is not list or

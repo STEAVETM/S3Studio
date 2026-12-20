@@ -62,6 +62,10 @@ def fixtures(folder):
                        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     video('30.mp4',30,'-f','lavfi','-i','sine=duration=4','-c:v','libx264','-c:a','aac')
     video('60.mp4',60)
+    video('120.mp4',120)
+    video('25.mp4',25)
+    video('variable60.mp4',60,'-vf',"settb=1/120,setpts='2*N+between(N,15,65)*mod(N,2)'",
+          '-enc_time_base','1:120','-fps_mode','vfr')
     video('ntsc.mp4','30000/1001')
     video('rounded.mkv','30000/1001')
     video('alpha.mov',30,'-vf','format=argb,colorchannelmixer=aa=.5','-c:v','qtrle')
@@ -86,11 +90,18 @@ def schema():
     assert effects.asset_rate(dict(rate='13515000/449999',duration=29.99993))=='30'
     assert effects.asset_rate(dict(rate='13515000/449999',duration=29.99993,vfr=True))=='13515000/449999'
     ns2.guessed_rate=Fraction(60)
-    assert not effects.supported_rate(effects.stream_rate(ns2))
+    assert not effects._is_30fps(effects.stream_rate(ns2))
     for rate in (30,30.,'30p','30.0 fps','30/1','30000/1001','29.97',29.97003):
-        assert effects.supported_rate(rate),rate
+        assert effects._is_30fps(rate),rate
     for rate in (None,'0/0',29.9,25,60,'30i','30001/1001',True,'unknown',''):
-        assert not effects.supported_rate(rate),rate
+        assert not effects._is_30fps(rate),rate
+    for rate in (None,'', '0/0', '24000/1001', '25', '50', '60000/1001', '60', '120'):
+        for vfr in (False,True):
+            m=dict(kind='video',alpha=False,vfr=vfr)
+            if rate is not None:m['rate']=rate
+            effects.validate(dict(track='V1',effects=ON),m)
+            reject(effects.validate,dict(track='V1',effects=ON,speed=1.1),m)
+            reject(effects.validate,dict(track='V1',effects=ON),dict(m,alpha=True))
     assert not effects.enabled({},'rife2x')
     all_items=effects.catalogue()['items']
     by_id={item['id']:item for item in all_items}
@@ -380,16 +391,20 @@ def exercise(client,media):
     assert [i['id'] for i in invoke('list_effects',text='推入',kind='transition')['items']]==['pushLeft','pushRight','pushUp','pushDown']
     assert {i['id'] for i in invoke('list_effects',text='BLUR',track='V2')['items']}=={'blur','directionBlur','snapBlur'}
     assert {i['id'] for i in invoke('list_effects',text='踩点',kind='effect')['items']}==set(effects.TRIGGER_IDS)
-    assert [i['id'] for i in invoke('list_effects',text='rife 30')['items']]==['rife2x']
+    for text in ('rife 30','AI 补帧 · 30 → 60 fps','VFR','可变帧率','插帧 29.97'):
+        fx,=invoke('list_effects',text=text)['items']
+        assert fx['id']=='rife2x' and fx['videoOnly'] and fx['speed']==1 and fx['outputFps']==60
+        assert 'sourceRates' not in fx and 'VFR' in fx['description']
     assert {i['id'] for i in invoke('list_effects',track='A2')['items']}==set(AUDIO_VALUES)|{'speed','sound'}
     assets = {p.name:invoke('import_source',target='fine',path=str(p)) for p in media.iterdir()}
     for name in ('ntsc.mp4','rounded.mkv','30.mp4'):
-        assert effects.supported_rate(assets[name]['rate']) and not assets[name]['vfr'] and not assets[name]['alpha']
+        assert effects._is_30fps(assets[name]['rate']) and not assets[name]['vfr'] and not assets[name]['alpha']
     assert assets['alpha.mov']['alpha'] and assets['alpha.webm']['alpha']
-    assert assets['irregular.mp4']['vfr'] and effects.supported_rate(assets['irregular.mp4']['rate'])
-    print('OK real H264 30, 30000/1001 MP4 and MKV, alpha MOV/WebM, irregular 30 fps PTS')
-    for name,track in [('60.mp4','V1'),('still.png','V2'),('audio.wav','A3'),('30.mp4','A2'),
-                       ('alpha.mov','V1'),('alpha.webm','V2'),('irregular.mp4','V2')]:
+    assert assets['irregular.mp4']['vfr'] and effects._is_30fps(assets['irregular.mp4']['rate'])
+    assert assets['variable60.mp4']['vfr'] and assets['variable60.mp4']['rate']==assets['60.mp4']['rate']
+    assert not any(assets[name]['vfr'] for name in ('25.mp4','60.mp4','120.mp4'))
+    for name,track in [('still.png','V2'),('audio.wav','A3'),('30.mp4','A2'),
+                       ('alpha.mov','V1'),('alpha.webm','V2')]:
         reject(edit,add(name,track,effects=ON))
     reject(edit,add('30.mp4',speed=1.2,effects=ON))
     reject(edit,add('30.mp4',transition='wipeLeft',overlap=.5))
@@ -448,8 +463,15 @@ def exercise(client,media):
         m=json.loads(db.query('SELECT data FROM assets WHERE id=?',ident)[0]['data'])
         del m['alpha'],m['vfr']
         db.write('UPDATE assets SET data=? WHERE id=?',json.dumps(m),ident)
-        reject(edit,add(name,effects=ON))
+    reject(edit,add('alpha.webm',effects=ON))
     assert fine()['version']==before
+    names=('irregular.mp4','variable60.mp4','25.mp4','60.mp4','120.mp4')
+    clips=edit(*(add(name,effects=ON) for name in names))['items']
+    ids={assets[name]['id'] for name in names}
+    added=[x for x in clips if x['asset'] in ids]
+    assert len(added)==len(names) and all(x['effects']==ON for x in added)
+    assert invoke('fine_history',action='undo',revision=fine()['revision'])['version']==before
+    print('OK MCP attaches AI interpolation to 25/60/120 fps and VFR (legacy 30 and current 60)')
     assert edit(set_fx(v1['id'],ON))['items'][0]['effects']==ON
     assert 'effects' not in sequence.read(db,before)[1]['clips'][0]
     assert not any(x in sys.modules for x in ('onnxruntime','torch','rife'))
