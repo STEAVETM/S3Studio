@@ -96,9 +96,67 @@ namespace S3Studio
             finally { File.Delete(stamp); home.Delete(); }
         }
 
+        static void ChannelChecks()
+        {
+            string stable = Release("v2.1.0", Optional);
+            string preview = Release("v2.1.1", Optional, false, true);
+            string beta = Release("v2.1.10", Required, false, true);
+            string draft = Release("v2.1.11", Required, true, true);
+            string mixed = "[" + String.Join(",", beta, stable, draft, preview) + "]";
+            Func<string, UpdateFeed> readBeta = page => UpdateFeed.ReadAsync(new Version(2,1,0),
+                CancellationToken.None, new Fixture(page), includePrereleases: true).GetAwaiter().GetResult();
+            var general = Read(mixed);
+            Assert(!general.IncludesPrereleases && !general.IsPrerelease &&
+                   general.Latest == new Version(2,1,0) && general.RequiredSince == null);
+            var test = readBeta(mixed);
+            Assert(test.IncludesPrereleases && test.IsPrerelease && test.Latest == new Version(2,1,10));
+            Assert(test.ReleasePage.EndsWith("/v2.1.10") && test.RequiredSince == null);
+            Assert(readBeta("[" + preview + "]").IsPrerelease);
+            Fails<InvalidDataException>(() => Read("[" + preview + "]"));
+            string fixedRelease = Release("v2.1.2", Required);
+            string both = "[" + String.Join(",", preview, stable, fixedRelease) + "]";
+            Assert(Read(both).RequiredSince == new Version(2,1,2));
+            Assert(!readBeta(both).IsPrerelease && readBeta(both).RequiredSince == new Version(2,1,2));
+            var afterFix = readBeta("[" + beta + "," + fixedRelease + "]");
+            Assert(afterFix.Latest == new Version(2,1,10) && afterFix.RequiredSince == new Version(2,1,2));
+            Assert(!readBeta("[" + beta + "," + Release("v2.2.0") + "]").IsPrerelease);
+            foreach (var input in new[] { preview + "," + Release("2.1.1"), Release("2.1.1") + "," + preview })
+            {
+                var tied = readBeta("[" + input + "]");
+                Assert(!tied.IsPrerelease && tied.ReleasePage.EndsWith("/2.1.1") && tied.Patch == null);
+            }
+            var pages = "[" + String.Join(",", Enumerable.Repeat(preview,100)) + "]";
+            var paged = UpdateFeed.ReadAsync(Current, CancellationToken.None,
+                new Fixture(pages, both), includePrereleases: true).GetAwaiter().GetResult();
+            Assert(paged.Latest == new Version(2,1,2) && paged.Latest == paged.RequiredSince);
+            Assert(Read(pages, both).Latest == paged.Latest);
+            var home = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            Func<bool,Fixture,UpdateFeed> run = (include, handler) => UpdateFeed.CheckStartupAsync(true,
+                home.FullName, new Version(2,1,0), CancellationToken.None, handler, includePrereleases: include)
+                    .GetAwaiter().GetResult();
+            try
+            {
+                Assert(run(false, new Fixture(mixed)) == null);
+                Assert(run(true, new Fixture(mixed)).Latest == new Version(2,1,10));
+                var skip = new Fixture("offline");
+                Assert(run(true, skip) == null && run(false, skip) == null && skip.Requests == 0);
+                File.Delete(Path.Combine(home.FullName, "UpdateCheck.utc"));
+                Assert(UpdateFeed.CheckStartupAsync(true, home.FullName, new Version(2,1,1),
+                    CancellationToken.None, new Fixture(mixed)).GetAwaiter().GetResult() == null);
+            }
+            finally
+            {
+                File.Delete(Path.Combine(home.FullName, "UpdateCheck.utc"));
+                File.Delete(Path.Combine(home.FullName, "UpdateCheck.beta.utc"));
+                home.Delete();
+            }
+            Console.WriteLine("PASS stable and beta channels, required fixes, drafts, paging, independent clocks.");
+        }
+
         static void Main()
         {
             StartupChecks();
+            ChannelChecks();
             var mixed = Read("[" + String.Join(",", Release("v2.0.9", Required), Release("v2.0.11", Optional),
                 Release("v2.0.10", Required), Release("v2.0.12-rc1", Required), Release("v9.0.0", Required, true),
                 Release("v3.0.0", Required, false, true), Release("v3.1.0/../fake", Required)) + "]");

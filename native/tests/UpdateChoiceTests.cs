@@ -54,6 +54,45 @@ namespace S3Studio
             Require(done());
         }
 
+        static void CheckBetaPreference(string file)
+        {
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            Func<Preferences,CheckBox> option = prefs =>
+                prefs.Controls.OfType<CheckBox>().Single(c => c.Text == "参与beta测试");
+            using (var prefs = new Preferences())
+            {
+                var beta = option(prefs);
+                Require(!beta.Checked && prefs.ClientRectangle.Contains(beta.Bounds));
+                foreach (Control other in prefs.Controls)
+                    Require(other == beta || !beta.Bounds.IntersectsWith(other.Bounds));
+                beta.Checked = true;
+                Require(prefs.Controls.OfType<Button>().Any(c => c.Text == "保存并检查"));
+            }
+            Require(!Settings.Load().participateInBeta);
+            using (var prefs = new Preferences())
+            {
+                option(prefs).Checked = true;
+                var check = prefs.Controls.OfType<Button>().Single(c => c.Text == "保存并检查");
+                typeof(Button).GetMethod("OnClick", flags).Invoke(check, new object[] { EventArgs.Empty });
+                Require(prefs.DialogResult == DialogResult.OK);
+                Require((bool)typeof(Preferences).GetField("checkAfterSave", flags).GetValue(prefs));
+            }
+            var saved = Settings.Load();
+            Require(saved.participateInBeta && !saved.NeedsUpdateChoice());
+            Settings.RememberUpdates(true, Settings.Version(), true);
+            Require(Settings.Load().participateInBeta);
+            using (var prefs = new Preferences())
+            {
+                Require(option(prefs).Checked);
+                option(prefs).Checked = false;
+                typeof(Preferences).GetMethod("Commit", flags).Invoke(prefs, null);
+                Require(prefs.DialogResult == DialogResult.OK);
+            }
+            Require(!Settings.Load().participateInBeta);
+            Require(Program.Read<Dictionary<string,object>>(file).ContainsKey("unknown"));
+            Console.WriteLine("PASS beta is off by default, cancel, save and check, preserve settings, opt out.");
+        }
+
         // The only payload is a tiny pre-verified fixture. Lock the cache first
         // so cancellation and resuming in a different window are deterministic.
         static void CheckTransfer(string home)
@@ -116,6 +155,39 @@ namespace S3Studio
                 File.Delete(path + ".lock");
                 WaitFor(() => button(editor).Text == "在文件夹中显示");
             }
+            var settings = Settings.Load();
+            settings.participateInBeta = true;
+            settings.Save(Settings.Version());
+            feed = new UpdateFeed();
+            typeof(UpdateFeed).GetProperty("Latest").SetValue(feed, target, null);
+            typeof(UpdateFeed).GetProperty("Patch").SetValue(feed, patch, null);
+            typeof(UpdateFeed).GetProperty("IncludesPrereleases").SetValue(feed, true, null);
+            typeof(UpdateFeed).GetProperty("IsPrerelease").SetValue(feed, true, null);
+            using (var editor = Dialog(null))
+            using (File.Open(path + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                show(editor);
+                Require(button(editor).Text == "取消下载");
+                Require(editor.Controls.OfType<Label>().Any(c => c.Text.StartsWith("预发布版")));
+                typeof(UpdateFeed).GetProperty("RequiredSince").SetValue(feed, new Version(2,1,2), null);
+                using (var notice = Dialog(null))
+                {
+                    show(notice);
+                    Require(notice.Controls.OfType<Label>().Any(c => c.Text.Contains("正式版 2.1.2 包含必要修复")));
+                    Require(!notice.Controls.OfType<Label>().Any(c => c.Text.StartsWith("必要更新")));
+                }
+                settings.participateInBeta = false;
+                settings.Save(Settings.Version());
+                UpdateDialog.ChannelChanged(false);
+                WaitFor(() => button(editor).Text == "重试下载");
+                using (var stale = Dialog(null))
+                {
+                    show(stale);
+                    Require(stale.Controls.OfType<Label>().Any(c => c.Text.Contains("已退出 beta 测试")));
+                    Require(button(stale).Text == "下载增量补丁");
+                }
+            }
+            File.Delete(path + ".lock");
             Console.WriteLine("PASS offline download opt-in, manual click, cancellation, retry and verified cache across dialogs.");
         }
 
@@ -131,7 +203,7 @@ namespace S3Studio
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 var first = Settings.Load();
-                Require(first.NeedsUpdateChoice());
+                Require(first.NeedsUpdateChoice() && !first.participateInBeta);
                 CheckDialog(first, false, false);
                 using (var manual = Dialog(null)) CheckHint(manual);
                 using (var prefs = new Preferences()) CheckHint(prefs);
@@ -160,8 +232,10 @@ namespace S3Studio
                     using (var prefs = new Preferences())
                         Require(prefs.Controls.OfType<CheckBox>().Single(c => c.Text == "自动下载增量补丁").Checked);
                 }
+                CheckBetaPreference(file);
                 CheckTransfer(home);
-                File.WriteAllText(file, "{\"autoDownloadPatches\":\"true\",\"autoCheckUpdates\":1}");
+                File.WriteAllText(file, "{\"autoDownloadPatches\":\"true\",\"autoCheckUpdates\":1,\"participateInBeta\":\"true\"}");
+                Require(!Settings.Load().participateInBeta);
                 Require(Settings.Load().NeedsUpdateChoice() && Settings.Load().autoDownloadPatches == null);
                 Console.WriteLine("PASS new, inherited, declined and accepted choices, stale writes, unknown fields, three local hints.");
                 return 0;

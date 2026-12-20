@@ -15,7 +15,7 @@ namespace S3Studio
     {
         const string Api = "https://api.github.com/repos/STEAVETM/S3Studio/releases?per_page=100&page=";
         const string Releases = "https://github.com/STEAVETM/S3Studio/releases/tag/";
-        static readonly Regex Stable = new Regex(@"\A[vV]?([0-9]+\.[0-9]+\.[0-9]+)\z");
+        static readonly Regex NumericTag = new Regex(@"\A[vV]?([0-9]+\.[0-9]+\.[0-9]+)\z");
         static readonly Regex Required = new Regex(@"<!--\s*s3studio-update:\s*required\s*-->",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -30,6 +30,8 @@ namespace S3Studio
         }
 
         public Version Latest { get; private set; }
+        public bool IsPrerelease { get; private set; }
+        public bool IncludesPrereleases { get; private set; }
         public Version RequiredSince { get; private set; }
         public string ReleasePage { get; private set; }
         public PatchDownload Patch { get; private set; }
@@ -37,13 +39,15 @@ namespace S3Studio
         // An exclusive file handles simultaneous launches of the project centre,
         // editor and standalone library. Only a successful read advances the clock.
         internal static async Task<UpdateFeed> CheckStartupAsync(bool enabled, string home, Version current,
-            CancellationToken cancel, HttpMessageHandler handler = null, Action beforeWrite = null)
+            CancellationToken cancel, HttpMessageHandler handler = null, Action beforeWrite = null,
+            bool includePrereleases = false)
         {
             if (!enabled) return null;
             try
             {
                 if (beforeWrite != null) beforeWrite();
-                using (var stamp = File.Open(Path.Combine(home, "UpdateCheck.utc"), FileMode.OpenOrCreate,
+                string clock = includePrereleases ? "UpdateCheck.beta.utc" : "UpdateCheck.utc";
+                using (var stamp = File.Open(Path.Combine(home, clock), FileMode.OpenOrCreate,
                                               FileAccess.ReadWrite, FileShare.None))
                 {
                     var bytes = new byte[8];
@@ -52,7 +56,7 @@ namespace S3Studio
                         long last = BitConverter.ToInt64(bytes, 0), now = DateTime.UtcNow.Ticks;
                         if (last > 0 && last <= now && now - last < TimeSpan.TicksPerDay) return null;
                     }
-                    var feed = await ReadAsync(current, cancel, handler).ConfigureAwait(false);
+                    var feed = await ReadAsync(current, cancel, handler, includePrereleases).ConfigureAwait(false);
                     cancel.ThrowIfCancellationRequested();
                     if (beforeWrite != null) beforeWrite();
                     stamp.Position = 0;
@@ -68,33 +72,43 @@ namespace S3Studio
         void Include(Release item, Version current)
         {
             if (item == null || String.IsNullOrEmpty(item.tag_name)) throw new SerializationException();
-            if (item.draft || item.prerelease) return;
-            var tag = Stable.Match(item.tag_name);
+            if (item.draft || (item.prerelease && !IncludesPrereleases)) return;
+            var tag = NumericTag.Match(item.tag_name);
             Version version;
             if (!tag.Success || !Version.TryParse(tag.Groups[1].Value, out version)) return;
             if (Latest == null || version > Latest)
             {
                 Latest = version;
+                IsPrerelease = item.prerelease;
                 // Only the validated numeric tag is used. Never follow URLs from the response.
                 ReleasePage = Releases + item.tag_name;
-                // Only a direct patch to the newest stable release can be offered.
+                // Select the patch only after checking the channel and tag.
                 Patch = PatchDownload.Select(current, version, item.tag_name, item.assets);
             }
-            else if (version == Latest) Patch = null; // Ambiguous tags for the same version.
-            if (version > current && (RequiredSince == null || version > RequiredSince)
+            else if (version == Latest)
+            {
+                // Prefer the stable page but don't download from ambiguous tags.
+                if (IsPrerelease && !item.prerelease)
+                {
+                    IsPrerelease = false;
+                    ReleasePage = Releases + item.tag_name;
+                }
+                Patch = null;
+            }
+            if (!item.prerelease && version > current && (RequiredSince == null || version > RequiredSince)
                 && Required.IsMatch(item.body ?? ""))
                 RequiredSince = version;
         }
 
         public static async Task<UpdateFeed> ReadAsync(Version current, CancellationToken cancel,
-                                                      HttpMessageHandler handler = null)
+                                         HttpMessageHandler handler = null, bool includePrereleases = false)
         {
             // Older .NET Framework defaults may offer only SSL3/TLS 1.0.
             // Preserve OS protocol negotiation (zero) on newer runtimes.
             if (handler == null && (int)ServicePointManager.SecurityProtocol != 0
                 && (ServicePointManager.SecurityProtocol & SecurityProtocolType.Tls12) == 0)
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            var result = new UpdateFeed();
+            var result = new UpdateFeed { IncludesPrereleases = includePrereleases };
             var reader = new DataContractJsonSerializer(typeof(Release[]));
             var limits = new XmlDictionaryReaderQuotas { MaxDepth = 64, MaxStringContentLength = 512 * 1024 };
             using (var client = new HttpClient(handler ?? new HttpClientHandler {
@@ -126,7 +140,8 @@ namespace S3Studio
                             if (releases.Length < 100)
                             {
                                 if (result.Latest == null)
-                                    throw new InvalidDataException("尚未找到可用的正式版，请稍后重试。");
+                                    throw new InvalidDataException(includePrereleases
+                                        ? "尚未找到可用版本，请稍后重试。" : "尚未找到可用的正式版，请稍后重试。");
                                 return result;
                             }
                         }

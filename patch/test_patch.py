@@ -43,7 +43,7 @@ def exercise(work, test_binary, base, old, runtime, new, changed, before, after,
     run("reject retired directory", 2)
     marker.unlink()
     initial = {rel: (root / rel).stat().st_ino for rel in old}
-    for version in ("2.0.29", "2.0.33", before + "-beta", "", *baselines):
+    for version in ("2.0.29", "2.0.34", before + "-beta", "", *baselines):
         if version == before:
             continue
         registration.write_text(version)

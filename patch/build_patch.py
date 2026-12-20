@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-BASES, TO = ("2.0.30", "2.0.31"), "2.0.32"
+BASES, TO = ("2.0.30", "2.0.31", "2.0.32"), "2.0.33"
 NAME = f"S3Studio-{TO}-Patch-from-{'-or-'.join(BASES)}-Windows-x64.exe"
 HOST = "S3Studio2.exe"
 

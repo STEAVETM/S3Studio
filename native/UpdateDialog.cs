@@ -91,9 +91,31 @@ namespace S3Studio
             }
         }
 
-        public static void Check(Form owner, float scale)
+        public static void Check(IWin32Window owner, float scale)
         {
             using (var dialog = new UpdateDialog(scale)) dialog.ShowDialog(owner);
+        }
+
+        internal static void ChannelChanged(bool beta)
+        {
+            // A later editor window must not reuse the previous channel's startup result.
+            startup = null;
+            notified = false;
+            if (beta) return;
+            if (active != null && active.Feed.IsPrerelease && !active.Work.IsCompleted)
+                active.Cancel.Cancel();
+            if (resume != null && resume.Feed.IsPrerelease) resume = null;
+            for (int i = Application.OpenForms.Count - 1; i >= 0; --i)
+            {
+                var dialog = Application.OpenForms[i] as UpdateDialog;
+                if (dialog != null && dialog.automatic && dialog.result != null && dialog.result.IsPrerelease)
+                    dialog.Close();
+            }
+        }
+
+        static bool Allowed(UpdateFeed feed)
+        {
+            return !feed.IsPrerelease || Settings.Load().participateInBeta;
         }
 
         static bool EnabledAtLaunch(Form owner)
@@ -137,10 +159,11 @@ namespace S3Studio
                 if (startup == null)
                 {
                     bool enabled = EnabledAtLaunch(owner);
+                    bool beta = Settings.Load().participateInBeta;
                     startup = Task.Run(async () => {
                         using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
                             return await UpdateFeed.CheckStartupAsync(enabled, Program.Home, Current, timeout.Token,
-                                beforeWrite: () => DiskSpace.Require(Program.Home));
+                                beforeWrite: () => DiskSpace.Require(Program.Home), includePrereleases: beta);
                     });
                 }
                 // A foreground check may have started a download before opening the editor.
@@ -148,7 +171,10 @@ namespace S3Studio
                 if (feed == null || owner.IsDisposed || !owner.Visible) return;
                 while (!owner.Enabled && !owner.IsDisposed && owner.Visible) await Task.Delay(200);
                 if (owner.IsDisposed || !owner.Visible || notified) return;
-                if (resume == null && Settings.Load().autoCheckUpdates != true) return;
+                var settings = Settings.Load();
+                if (feed.IsPrerelease && !settings.participateInBeta) return;
+                if (resume == null && (settings.autoCheckUpdates != true ||
+                    feed.IncludesPrereleases != settings.participateInBeta)) return;
                 notified = true;
                 using (var g = owner.CreateGraphics())
                 {
@@ -179,7 +205,7 @@ namespace S3Studio
             {
                 Text = Program.Product + "   ·   软件更新";
                 autoCheck = Option("启动时自动检查更新", 98, choices.autoCheckUpdates == true);
-                Caption("从 GitHub 检查正式版，成功后 24 小时内不再自动检查。", 47, 126, 13, Art.Subtle);
+                Caption("从 GitHub 检查更新，成功后 24 小时内不再自动检查。", 47, 126, 13, Art.Subtle);
                 autoDownload = Option("自动下载增量补丁", 164, choices.autoDownloadPatches == true);
                 Caption("检查到匹配的补丁时在后台下载并校验，安装由你决定。", 47, 192, 13, Art.Subtle);
                 var later = ButtonAt("以后再说", 220, 116);
@@ -192,7 +218,7 @@ namespace S3Studio
                 return;
             }
             status = Caption("正在检查更新…", 25, 96, 19, Art.Blue, true);
-            detail = Caption("正在从 GitHub 获取正式版信息。", 26, 127, 14, Art.Subtle);
+            detail = Caption("正在从 GitHub 获取版本信息。", 26, 127, 14, Art.Subtle);
             message = Caption("补丁需手动安装。", 26, 162, 14, Art.Text);
             bar = new ProgressBar { Bounds = new Rectangle(P(26), P(202), P(456), P(8)), Visible = false };
             Controls.Add(bar);
@@ -226,11 +252,12 @@ namespace S3Studio
             };
             Shown += delegate {
                 if (automatic) ShowResult(available, null);
-                else if (active != null && !active.Work.IsCompleted) ShowResult(active.Feed, null);
+                else if (active != null && !active.Work.IsCompleted && Allowed(active.Feed)) ShowResult(active.Feed, null);
                 else StartCheck();
             };
             FormClosing += (s, e) => {
-                if (transfer != null && !transfer.Work.IsCompleted) resume = transfer;
+                if (transfer != null && !transfer.Work.IsCompleted && !transfer.Cancel.IsCancellationRequested
+                    && Allowed(transfer.Feed)) resume = transfer;
                 if (e.CloseReason == CloseReason.FormOwnerClosing || resume != null) notified = false;
             };
             Disposed += delegate {
@@ -281,24 +308,36 @@ namespace S3Studio
             action.Visible = false;
             status.Text = "正在检查更新…";
             status.ForeColor = Art.Blue;
-            detail.Text = "正在从 GitHub 获取正式版信息。";
+            bool beta = Settings.Load().participateInBeta;
+            detail.Text = beta ? "正在从 GitHub 获取正式版和预发布版信息。" : "正在从 GitHub 获取正式版信息。";
             UpdateFeed feed = null;
             string error = null;
             using (checking = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
             {
                 var token = checking.Token;
-                try { feed = await Task.Run(() => UpdateFeed.ReadAsync(Current, token), token); }
+                try { feed = await Task.Run(() => UpdateFeed.ReadAsync(Current, token, includePrereleases: beta), token); }
                 catch (OperationCanceledException) { error = "连接 GitHub 超时，请稍后重试。"; }
                 catch (InvalidDataException ex) { error = ex.Message; }
                 catch (HttpRequestException) { error = "无法连接 GitHub，请检查网络后重试。"; }
                 catch (Exception) { error = "无法读取版本信息，请稍后重试。"; }
                 finally { checking = null; }
             }
-            if (!IsDisposed && Visible) ShowResult(feed, error);
+            if (IsDisposed || !Visible) return;
+            if (feed != null && beta != Settings.Load().participateInBeta)
+            {
+                StartCheck();
+                return;
+            }
+            ShowResult(feed, error);
         }
 
         void ShowResult(UpdateFeed feed, string error)
         {
+            if (feed != null && !Allowed(feed))
+            {
+                feed = null;
+                error = "已退出 beta 测试，请重新检查正式版。";
+            }
             result = feed;
             if (error != null)
             {
@@ -311,17 +350,22 @@ namespace S3Studio
             else if (feed.Latest <= Current)
             {
                 status.Text = "暂无可用更新";
-                detail.Text = "GitHub 最新正式版为 " + feed.Latest + "。";
+                detail.Text = "GitHub 最新" + (feed.IsPrerelease ? "预发布版" : "正式版") +
+                    "为 " + feed.Latest + (feed.Latest < Current ? "，无需降级。" : "。");
                 message.Text = "";
             }
             else
             {
                 bool required = feed.RequiredSince != null;
-                status.Text = (required ? "必要更新" : "可选更新") + "   ·   " + feed.Latest;
+                status.Text = (feed.IsPrerelease ? "预发布版 · Beta" : required ? "必要更新" : "可选更新") +
+                    "   ·   " + feed.Latest;
                 if (required) status.ForeColor = Color.FromArgb(255, 189, 112);
                 detail.Text = required
                     ? feed.RequiredSince + " 包含重大问题修复，建议尽快升级到最新版。"
                     : "新版提供新功能或常规改进，可按需升级。";
+                if (feed.IsPrerelease)
+                    detail.Text = required ? "正式版 " + feed.RequiredSince + " 包含必要修复。此预发布版可选。"
+                                           : "已参与 beta 测试。预发布版可能不稳定，可按需安装。";
                 action.Text = "查看发布页";
                 action.Visible = true;
                 if (feed.Patch == null)
@@ -345,6 +389,12 @@ namespace S3Studio
 
         void BeginDownload()
         {
+            if (!Allowed(result))
+            {
+                message.Text = "已退出 beta 测试，请重新检查正式版。";
+                patchButton.Visible = false;
+                return;
+            }
             if (active != null && !active.Work.IsCompleted && active.Feed.Patch.Name != result.Patch.Name)
             {
                 message.Text = "另一个补丁正在下载，请稍后重试。";

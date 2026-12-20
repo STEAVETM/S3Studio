@@ -15,10 +15,10 @@ SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
 # The work directory may be a junction to a separate build volume.
 WORK_ROOT = (ROOT / 'work').resolve()
-WORK = WORK_ROOT / 'v2032'
+WORK = WORK_ROOT / 'v2033'
 BUILD = WORK / 'public'
 STAGE = BUILD / 'stage'
-OUTPUT = ROOT / 'outputs/S3Studio-2.0.32-Lite-Windows-x64.exe'
+OUTPUT = ROOT / 'outputs/S3Studio-2.0.33-Lite-Windows-x64.exe'
 NATIVE = {
     'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll', 'WebView2.LICENSE.txt', 'WebView2.NOTICE.txt',

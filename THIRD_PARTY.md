@@ -1,4 +1,4 @@
-# S3 Studio 2.0.32 第三方组件与素材声明
+# S3 Studio 2.0.33 第三方组件与素材声明
 
 ## 随附素材与字体
 
@@ -41,7 +41,7 @@ RIFE 原始参数的本地 SHA-256 为 `6615790efd627772917205db291f51cd392528a1
 
 ## 运行组件与分发方式
 
-2.0.32 增量补丁不附带开发源码。请从[该版本仓库](https://github.com/STEAVETM/S3Studio/tree/v2.0.32)获取源码，其中包含程序、识别器改动、依赖锁、编译和安装脚本。构建工具 esbuild 0.25.12 仅在生成发布资源时运行。Python 模块以 CPython 3.12 字节码发布，OpenCV 加载器改为读取编译后的配置，具体改动见源码中的 compile_modules.py。
+请从[项目仓库](https://github.com/STEAVETM/S3Studio)获取对应版本的源码，其中包含程序、识别器改动、依赖锁、编译和安装脚本。构建工具 esbuild 0.25.12 仅在生成发布资源时运行。Python 模块以 CPython 3.12 字节码发布，OpenCV 加载器改为读取编译后的配置，具体改动见源码中的 compile_modules.py。
 
 命令行 FFmpeg 使用 [Gyan 9.0.2 essentials](https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2)，对应 [FFmpeg 提交 946fcce07b](https://github.com/FFmpeg/FFmpeg/tree/946fcce07b)。本版附带 imageio-ffmpeg 许可，FFmpeg 构建使用 GPLv3 或更高版本。另见 [PyAV 19.1.0 源码](https://github.com/PyAV-Org/PyAV/tree/v19.1.0)、[PyAV 的 FFmpeg 构建脚本与补丁](https://github.com/PyAV-Org/pyav-ffmpeg)、[FFmpeg 9.1 源码](https://github.com/FFmpeg/FFmpeg/tree/n9.1) 和 [OpenCV 的 Windows 构建](https://github.com/opencv/opencv-python)。应用的源代码包与各第三方项目的源码及授权分别维护。
 

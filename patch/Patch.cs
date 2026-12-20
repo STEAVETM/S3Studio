@@ -359,7 +359,7 @@ internal static partial class Patch
                 if (!first) throw new Failure(3, "已有一个补丁正在运行。");
                 Apply();
             }
-            message = "S3 Studio 已更新至 " + After + "。\n需要移动程序或数据时，请另行运行发布页中的独立迁移工具。";
+            message = "S3 Studio 已更新至 " + After + "。";
         }
         catch (Failure error) { message = error.Message; code = error.Code; }
         catch (Exception error) { message = "无法完成更新，请检查文件占用、磁盘空间和权限。\n" + error.Message; code = 5; }

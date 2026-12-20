@@ -6,7 +6,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 import analysis_devices
 
-VERSION = '2.0.32'
+VERSION = '2.0.33'
 WEAPON_PRESETS = ('射击枪','爆破枪','滚筒','笔刷','蓄力狙击枪','泼桶','旋转枪','机动枪','伞','猎鱼弓','刮水刀','中刷','其他')
 RESERVED_WEAPONS = ('武器待确认','待确认','全部武器')
 GAME_MODES = ('塔楼','鱼虎','区域','蛤蜊','占地','祭典','三色')

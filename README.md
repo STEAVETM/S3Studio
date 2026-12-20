@@ -32,6 +32,8 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 4. 精剪支持 V1–V5、A1–A3 和 S1 字幕轨。可导入透明视频和图片，叠加文字、应用色度键、添加节拍触发和转场。导出前在节目监视器逐帧检查。
 5. 在精剪的节目监视器点「封面编辑」，截取当前画面或导入图片，叠加内置贴纸和标题。确认后，成片使用封面作为首帧，导出目录里另有一张完整 PNG。
 
+2.0.33 源码新增「参与beta测试」。在首选项勾选并保存后可同时检查正式版和预发布版，默认只检查正式版。
+
 首次启动时可以分别选择「启动时自动检查更新」和「自动下载增量补丁」。旧用户会保留原选择，未回答过的新选项会补问。点「以后再说」下次启动继续询问。两项均可在首选项修改。鼠标悬停在「什么是增量补丁？」上可查看简介。 自动检查成功后 24 小时内不重复检查。只下载适配当前版本的增量包，校验后由用户手动安装。
 
 ## 工程与自动化
@@ -63,18 +65,18 @@ Windows x64 上的《斯普拉遁 3》录屏选片和剪辑工具。可以从 OB
 python -B -X utf8 build.py --edition both
 ```
 
-可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。单独构建可选 --edition lite（默认）或 --edition full。首次构建需联网下载并校验 WebView2 SDK、esbuild、嵌入式 Python 和组件归档。可用 --cache 指定缓存目录。默认在源码目录的上一级创建 `work/v2032` 和 `outputs`。两个安装包共用编译产物，完整版本额外携带经摘要校验的二进制文件和模型。构建不需要用户工程、录屏或旧版程序。
+可用 `--nsis "C:\Program Files (x86)\NSIS\makensis.exe"` 指定编译器，`--stage` 只组装程序，`--output` 指定安装包路径。单独构建可选 --edition lite（默认）或 --edition full。首次构建需联网下载并校验 WebView2 SDK、esbuild、嵌入式 Python 和组件归档。可用 --cache 指定缓存目录。默认在源码目录的上一级创建 `work/v2033` 和 `outputs`。两个安装包共用编译产物，完整版本额外携带经摘要校验的二进制文件和模型。构建不需要用户工程、录屏或旧版程序。
 
 ## 回归验证
 
 构建增量补丁时，先分别准备基准版和目标版的完整组装目录。基准版需要使用实际发布的文件及清单，重新编译的二进制文件摘要可能不同。在仓库根目录运行以下命令。
 
 ```powershell
-python -B patch/build_patch.py ../work/v2030/public ../work/v2031/public ../work/v2032/public --out ../work/v2032/patch --test
+python -B patch/build_patch.py ../work/v2030/public ../work/v2031/public ../work/v2032/public ../work/v2033/public --out ../work/v2033/patch --test
 python -B migration/build_tool.py ../work/v2032/public --out ../work/v2032/migration
 ```
 
-完成组装后，可运行 `python -B tests/test_distribution.py ../work/v2032/public` 核对两个安装包的文件边界、摘要与下载清单。用 `git archive --format=zip --prefix=S3Studio-2.0.32/ -o ../S3Studio-2.0.32-Source.zip v2.0.32` 可单独导出源码。
+完成组装后，可运行 `python -B tests/test_distribution.py ../work/v2033/public` 核对两个安装包的文件边界、摘要与下载清单。用 `git archive --format=zip --prefix=S3Studio-2.0.33/ -o ../S3Studio-2.0.33-Source.zip HEAD` 可单独导出源码。
 
 `test_layout.py` 直接检查源码目录、文档链接和打包清单。其余示例会加载 `$stage` 里的程序和依赖。验证本地修改时，请将 `$stage` 指向本次构建且已完成运行环境准备的测试副本。
 

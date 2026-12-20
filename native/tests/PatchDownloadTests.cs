@@ -96,6 +96,13 @@ namespace S3Studio
             var release = Release(Asset);
             var patch = Read(release).Patch;
             Assert(patch != null && patch.Name == Name && patch.Size == Data.Length);
+            var preview = release.Replace("\"prerelease\":false", "\"prerelease\":true");
+            var stable = Release("").Replace("2.0.33", "2.0.32");
+            Assert(Read(stable + "," + preview).Patch == null);
+            var optedIn = UpdateFeed.ReadAsync(new Version(2,0,32), CancellationToken.None,
+                new Mock { Page = "[" + preview + "," + stable + "]" }, true).GetAwaiter().GetResult();
+            Assert(optedIn.IsPrerelease && optedIn.Patch.Name == Name);
+            Console.WriteLine("PASS only opted-in clients can select a pre-release patch");
             var multi = Asset.Replace("from-2.0.32", "from-2.0.30-or-2.0.32");
             Assert(Read(Release(multi)).Patch.Name == Name.Replace("from-2.0.32", "from-2.0.30-or-2.0.32"));
             Assert(Read(Release(multi + "," + Asset)).Patch == null);

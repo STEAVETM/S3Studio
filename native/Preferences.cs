@@ -69,6 +69,8 @@ namespace S3Studio
         // Null also represents installations from before the first-launch choice.
         public bool? autoCheckUpdates {get;set;}
         public bool? autoDownloadPatches {get;set;}
+        // Opt-in only. Missing values in older settings do not trigger a new prompt.
+        public bool participateInBeta {get;set;}
 
         internal bool NeedsUpdateChoice()
         {
@@ -136,7 +138,7 @@ namespace S3Studio
                 if (!File.Exists(FileName)) return new Settings();
                 var data=Program.Read<Dictionary<string,object>>(FileName);
                 reserve=Reserve(data);
-                foreach (string key in new[]{"autoCheckUpdates","autoDownloadPatches"})
+                foreach (string key in new[]{"autoCheckUpdates","autoDownloadPatches","participateInBeta"})
                     if (data.ContainsKey(key) && !(data[key] is bool)) data.Remove(key);
                 data["diskReserveGB"]=reserve;
                 object device;
@@ -308,7 +310,9 @@ namespace S3Studio
         readonly TextBox customName;
         readonly CheckedListBox custom;
         readonly TextBox work, media, index;
-        readonly CheckBox archive, autoUpdates, autoPatches;
+        readonly CheckBox archive, autoUpdates, autoPatches, beta;
+        readonly bool initialBeta;
+        bool checkAfterSave;
         readonly NumericUpDown gap, game, music, fade, reserve;
         readonly ComboBox resolution, fps, mask, device;
         AnalysisChoice[] devices;
@@ -329,21 +333,34 @@ namespace S3Studio
             using(var g=Graphics.FromHwnd(IntPtr.Zero))
                 scale=Math.Min(g.DpiX/96f,Math.Min((bounds.Width-32)/844f,(bounds.Height-72)/512f));
             ClientSize=new Size(P(844),P(512));
-            storeTab=Tab("存储位置","open",86,()=>Page(false));
-            editTab=Tab("剪辑与输出","settings",133,()=>Page(true));
-            weaponTab=Tab("武器标签","tag",180,()=>PageMode(false,true));
-            modeTab=Tab("模式标签","modes",227,()=>ShowPage(false,false,true));
-            analysisTab=Tab("导入分析","settings",274,()=>ShowPage(false,false,false,true));
+            storeTab=Tab("存储位置","open",74,()=>Page(false));
+            editTab=Tab("剪辑与输出","settings",119,()=>Page(true));
+            weaponTab=Tab("武器标签","tag",164,()=>PageMode(false,true));
+            modeTab=Tab("模式标签","modes",209,()=>ShowPage(false,false,true));
+            analysisTab=Tab("导入分析","settings",254,()=>ShowPage(false,false,false,true));
             autoUpdates=Field(new CheckBox {Text="自动检查更新",UseVisualStyleBackColor=false,
                 AccessibleDescription="启动时在后台检查，每 24 小时最多成功检查一次。"},
-                null,"自动检查更新",28,320,152);
+                null,"自动检查更新",28,301,152);
             autoPatches=Field(new CheckBox {Text="自动下载增量补丁",UseVisualStyleBackColor=false,
                 AccessibleDescription="检查到适用的增量补丁时在后台下载，需要手动安装。"},
-                null,"自动下载增量补丁",28,351,155);
-            autoUpdates.Height=autoPatches.Height=P(28);
-            Controls.Add(new UpdateDialog.PatchHint(scale){Bounds=R(28,380,154,26),BackColor=Art.Panel,
+                null,"自动下载增量补丁",28,328,155);
+            beta=Field(new CheckBox {Text="参与beta测试",UseVisualStyleBackColor=false,
+                AccessibleDescription="同时接收正式版和预发布版。预发布版可能不稳定，取消后不会自动降级。"},
+                null,"参与beta测试",28,355,155);
+            var betaHint=new ToolTip {InitialDelay=300,AutoPopDelay=10000};
+            betaHint.SetToolTip(beta,beta.AccessibleDescription);
+            Disposed+=delegate{betaHint.Dispose();};
+            autoUpdates.Height=autoPatches.Height=beta.Height=P(25);
+            Controls.Add(new UpdateDialog.PatchHint(scale){Bounds=R(28,381,154,25),BackColor=Art.Panel,
                 TextAlign=ContentAlignment.MiddleLeft});
-            Tab("检查更新","update",407,()=>UpdateDialog.Check(this,scale)).Height=P(35);
+            var check=Tab("检查更新","update",407,()=>{
+                if(beta.Checked==initialBeta) UpdateDialog.Check(this,scale);
+                else {
+                    Commit();
+                    checkAfterSave=DialogResult==DialogResult.OK;
+                }
+            });
+            check.Height=P(35);
             device=Choice(137,new[]{"正在读取设备…"},"导入分析设备",true);
             device.AccessibleDescription="仅影响保存后启动的离线分析。";
             device.Enabled=false;
@@ -399,6 +416,8 @@ namespace S3Studio
             ((ActionButton)AcceptButton).Primary=true;
             version=Settings.Version();
             Populate(Settings.Load());
+            initialBeta=beta.Checked;
+            beta.CheckedChanged+=delegate{check.Text=beta.Checked==initialBeta?"检查更新":"保存并检查";};
             Page(false);
         }
         int P(int n) {return (int)Math.Round(n*scale);}
@@ -558,6 +577,7 @@ namespace S3Studio
             reserve.Value=p.diskReserveGB;
             autoUpdates.Checked=p.autoCheckUpdates==true;
             autoPatches.Checked=p.autoDownloadPatches==true;
+            beta.Checked=p.participateInBeta;
             gap.Value=p.gap; music.Value=p.musicGain*100; game.Value=p.gameGain*100; fade.Value=p.fade;
             resolution.SelectedIndex=Array.IndexOf(new[]{480,720,1080},p.renderResolution);
             fps.SelectedIndex=p.renderFps==60?1:0;
@@ -579,6 +599,7 @@ namespace S3Studio
                 var p=new Settings {workspace=work.Text,sharedFolder=media.Text,sharedIndex=index.Text,autoArchive=archive.Checked,
                     analysisDevice=devices==null?savedDevice:devices[device.SelectedIndex].id,
                     autoCheckUpdates=autoUpdates.Checked,autoDownloadPatches=autoPatches.Checked,diskReserveGB=(int)reserve.Value,
+                    participateInBeta=beta.Checked,
                     customWeapons=custom.Items.Cast<string>().ToArray(),
                     enabledModes=modeBoxes.Where(b=>b.Checked).Select(b=>b.Text).ToArray(),
                     enabledWeapons=presets.Where(b=>b.Checked).Select(b=>b.Text)
@@ -587,6 +608,7 @@ namespace S3Studio
                     mask=new[]{"smart","strict","off"}[mask.SelectedIndex],
                     renderResolution=new[]{480,720,1080}[resolution.SelectedIndex],renderFps=fps.SelectedIndex==1?60:30};
                 p.Save(version);
+                if(initialBeta!=p.participateInBeta) UpdateDialog.ChannelChanged(p.participateInBeta);
                 DialogResult=DialogResult.OK;
             }catch(DiskSpaceException e){
                 MessageBox.Show(this,e.Message,Program.Product,MessageBoxButtons.OK,MessageBoxIcon.Warning);
@@ -604,7 +626,7 @@ namespace S3Studio
                 gamePage?"勾选的标签会出现在「模式待确认」中。取消勾选不会更改已有标注，仍可用于筛选。":
                 weaponPage?"勾选的标签会出现在「武器待确认」中。取消勾选或删除后，已有标注仍可筛选。":
                 second?"连杀间隔适用于跟随首选项的工程。音量和淡化用于新建工程。":
-                "更改目录不会移动已有文件。如需搬迁数据，请使用独立的「迁移工具」。",220,59,598,24,13,Art.Subtle);
+                "更改目录不会移动已有文件。搬迁数据前，请确认迁移工具支持当前版本。",220,59,598,24,13,Art.Subtle);
             if(analysisTab.Selected){
                 Art.Label(g,"导入分析设备",220,102,596,26,14,Art.Text,true);
                 Art.Field(g,220,137,596,38,device);
@@ -650,7 +672,11 @@ namespace S3Studio
         }
         public static bool Edit(IWin32Window owner)
         {
-            using(var f=new Preferences())return f.ShowDialog(owner)==DialogResult.OK;
+            using(var f=new Preferences()){
+                if(f.ShowDialog(owner)!=DialogResult.OK)return false;
+                if(f.checkAfterSave)UpdateDialog.Check(owner,f.scale);
+                return true;
+            }
         }
     }
 }
